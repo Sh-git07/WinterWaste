@@ -2,7 +2,7 @@
 
 > **LOCAL ONLY** — These accounts are seeded into your local `winterwaste-dynamodb` container by `scripts/seed.ts`. Do not reuse these passwords on any public deployment.
 
-Shared password for all demo accounts: `WinterDemo#2026`
+Shared password for all demo accounts: `PickYourOwnPassword123`
 
 | Role | Name | Email | Locality | Notes |
 |---|---|---|---|---|

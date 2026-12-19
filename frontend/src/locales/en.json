@@ -266,7 +266,9 @@
     "actionErr": "Failed to {{action}} task.",
     "codeLabel": "Donor's 4-digit pickup code",
     "codePlaceholder": "4827",
-    "codeRequired": "Enter the 4-digit code from the donor."
+    "codeRequired": "Enter the 4-digit code from the donor.",
+    "wrongCode": "Wrong code. {{remaining}} attempt(s) left.",
+    "lockedCountdown": "Too many wrong attempts. Try again in {{time}}."
   },
   "impact": {
     "pageTitle": "Impact Counters",

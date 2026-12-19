@@ -128,7 +128,15 @@ export function NgoPage() {
       setSuccess(t('ngo.claimedOk'));
     } catch (err) {
       setError(getApiErrorMessage(err, t('ngo.claimErr')));
-      void loadMarketplace(filters);
+      // Keep the error visible instead of calling loadMarketplace() (which resets error & unmounts cards).
+      if (
+        err &&
+        typeof err === 'object' &&
+        'response' in err &&
+        (err as { response?: { status?: number } }).response?.status === 409
+      ) {
+        setDonations((prev) => prev.filter((d) => d.donationId !== donationId));
+      }
     } finally {
       setBusyId(null);
     }

@@ -1,5 +1,13 @@
 import axios from 'axios';
 import i18n from '../i18n';
+import {
+  formatLockCountdown,
+  mapCollectError,
+  type ApiErrorBody,
+  type CollectErrorInfo,
+} from './collectError';
+
+export { formatLockCountdown, type ApiErrorBody, type CollectErrorInfo };
 
 export const TOKEN_KEY = 'winterwaste_token';
 export const SESSION_EXPIRED_EVENT = 'winterwaste:session-expired';
@@ -35,14 +43,6 @@ api.interceptors.response.use(
   }
 );
 
-export interface ApiErrorBody {
-  error?: string;
-  code?: string;
-  remainingAttempts?: number;
-  lockedUntil?: string;
-  retryAfter?: number;
-}
-
 export function getApiErrorMessage(err: unknown, fallback?: string): string {
   const defaultFallback = fallback || i18n.t('common.genericError');
   if (axios.isAxiosError<ApiErrorBody>(err)) {
@@ -60,4 +60,14 @@ export function getApiErrorMessage(err: unknown, fallback?: string): string {
   }
   if (err instanceof Error) return err.message;
   return defaultFallback;
+}
+
+export function parseCollectError(err: unknown, fallback?: string): CollectErrorInfo {
+  return mapCollectError(err, {
+    wrongCode: (remaining) => i18n.t('volunteer.wrongCode', { remaining }),
+    lockedCountdown: (time) => i18n.t('volunteer.lockedCountdown', { time }),
+    consumed: () => i18n.t('errors.PICKUP_CODE_CONSUMED'),
+    networkError: () => i18n.t('common.networkError'),
+    fallbackError: (serverMsg) => serverMsg || fallback || i18n.t('common.genericError'),
+  });
 }

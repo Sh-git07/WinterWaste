@@ -523,6 +523,7 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
             error: 'Too many wrong attempts. Please wait 5 minutes before trying again.',
             code: 'PICKUP_CODE_LOCKED',
             remainingAttempts: 0,
+            lockedUntil: delivery.lockedUntil ?? new Date(now.getTime() + PICKUP_CODE_LOCK_MS).toISOString(),
           });
         }
         throw err;

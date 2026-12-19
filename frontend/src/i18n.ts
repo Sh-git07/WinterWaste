@@ -6,9 +6,10 @@ import hi from './locales/hi.json';
 export const LANG_STORAGE_KEY = 'winterwaste_lang';
 
 function detectInitialLanguage(): 'en' | 'hi' {
-  const saved = localStorage.getItem(LANG_STORAGE_KEY);
+  if (typeof window === 'undefined') return 'en';
+  const saved = window.localStorage?.getItem(LANG_STORAGE_KEY);
   if (saved === 'en' || saved === 'hi') return saved;
-  const browser = (navigator.language || '').toLowerCase();
+  const browser = (window.navigator?.language || '').toLowerCase();
   if (browser.startsWith('hi')) return 'hi';
   return 'en';
 }
@@ -26,11 +27,17 @@ void i18n.use(initReactI18next).init({
 });
 
 export function setAppLanguage(lang: 'en' | 'hi') {
-  localStorage.setItem(LANG_STORAGE_KEY, lang);
-  document.documentElement.lang = lang;
+  if (typeof window !== 'undefined') {
+    window.localStorage?.setItem(LANG_STORAGE_KEY, lang);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }
   void i18n.changeLanguage(lang);
 }
 
-document.documentElement.lang = i18n.language;
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = i18n.language;
+}
 
 export default i18n;
