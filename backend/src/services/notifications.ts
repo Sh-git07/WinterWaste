@@ -16,8 +16,11 @@ export interface NotificationItem {
   notifId: string;
   userId: string;
   type: NotificationType;
-  title: string;
-  message: string;
+  titleKey: string;
+  messageKey: string;
+  params: Record<string, string | number>;
+  title?: string;
+  message?: string;
   donationId: string;
   read: boolean;
   createdAt: string;
@@ -28,8 +31,11 @@ export async function createNotification(
   args: {
     userId: string;
     type: NotificationType;
-    title: string;
-    message: string;
+    titleKey: string;
+    messageKey: string;
+    params?: Record<string, string | number>;
+    title?: string;
+    message?: string;
     donationId: string;
     nowIso?: string;
     idempotentSk?: string;
@@ -44,8 +50,11 @@ export async function createNotification(
     notifId,
     userId: args.userId,
     type: args.type,
-    title: args.title,
-    message: args.message,
+    titleKey: args.titleKey,
+    messageKey: args.messageKey,
+    params: args.params ?? {},
+    ...(args.title ? { title: args.title } : {}),
+    ...(args.message ? { message: args.message } : {}),
     donationId: args.donationId,
     read: false,
     createdAt: nowIso,

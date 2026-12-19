@@ -1,13 +1,15 @@
 import { CheckCircle2, Circle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { formatIstTime } from '../utils/dateTime';
 import type { Donation } from '../types';
 
 const STEPS = [
-  { key: 'AVAILABLE', label: 'Listed' },
-  { key: 'CLAIMED', label: 'Claimed' },
-  { key: 'ASSIGNED', label: 'Assigned' },
-  { key: 'COLLECTED', label: 'Collected' },
-  { key: 'DELIVERED', label: 'Delivered' },
-  { key: 'COMPLETED', label: 'Confirmed' },
+  { key: 'AVAILABLE', labelKey: 'timeline.listed' },
+  { key: 'CLAIMED', labelKey: 'timeline.claimed' },
+  { key: 'ASSIGNED', labelKey: 'timeline.assigned' },
+  { key: 'COLLECTED', labelKey: 'timeline.collected' },
+  { key: 'DELIVERED', labelKey: 'timeline.delivered' },
+  { key: 'COMPLETED', labelKey: 'timeline.confirmed' },
 ] as const;
 
 const ORDER: Record<string, number> = {
@@ -19,31 +21,25 @@ const ORDER: Record<string, number> = {
   COMPLETED: 5,
 };
 
-function fmtTime(iso?: string): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
 export function DeliveryTimeline({ donation }: { donation: Donation }) {
+  const { t, i18n } = useTranslation();
   const status = donation.effectiveStatus;
   if (status === 'CANCELLED' || status === 'EXPIRED') {
     return (
       <div className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-medium text-stone-600">
-        Ended as {status}
+        {t('timeline.endedAs', { status: t(`status.${status}`) })}
       </div>
     );
   }
 
   const currentIdx = ORDER[status] ?? 0;
   const times: Record<string, string | null> = {
-    AVAILABLE: fmtTime(donation.createdAt),
-    CLAIMED: fmtTime(donation.claim?.claimedAt),
-    ASSIGNED: fmtTime(donation.delivery?.assignedAt),
-    COLLECTED: fmtTime(donation.delivery?.collectedAt),
-    DELIVERED: fmtTime(donation.delivery?.deliveredAt),
-    COMPLETED: fmtTime(donation.claim?.confirmedAt),
+    AVAILABLE: formatIstTime(donation.createdAt, i18n.language),
+    CLAIMED: formatIstTime(donation.claim?.claimedAt, i18n.language),
+    ASSIGNED: formatIstTime(donation.delivery?.assignedAt, i18n.language),
+    COLLECTED: formatIstTime(donation.delivery?.collectedAt, i18n.language),
+    DELIVERED: formatIstTime(donation.delivery?.deliveredAt, i18n.language),
+    COMPLETED: formatIstTime(donation.claim?.confirmedAt, i18n.language),
   };
 
   return (
@@ -58,7 +54,7 @@ export function DeliveryTimeline({ donation }: { donation: Donation }) {
               <Circle className="h-3.5 w-3.5 text-[#B5A894]" />
             )}
             <span className={done ? 'font-semibold text-[#1B4332]' : 'text-[#7A837D]'}>
-              {step.label}
+              {t(step.labelKey)}
               {times[step.key] ? ` · ${times[step.key]}` : ''}
             </span>
           </li>

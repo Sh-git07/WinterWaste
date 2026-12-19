@@ -107,8 +107,11 @@ export interface NotificationRecord {
     | 'delivered'
     | 'completed'
     | 'deadline_approaching';
-  title: string;
-  message: string;
+  titleKey?: string;
+  messageKey?: string;
+  params?: Record<string, string | number>;
+  title?: string;
+  message?: string;
   donationId: string;
   read: boolean;
   createdAt: string;

@@ -69,8 +69,12 @@ export async function runExpirySweep(
       const sent = await createNotification(ddb, {
         userId: item.donorId,
         type: 'deadline_approaching',
-        title: 'Pickup deadline approaching',
-        message: `"${item.description}" has ${urgency.minutesRemaining} min left before expiring.`,
+        titleKey: 'notif.deadline.title',
+        messageKey: 'notif.deadline.message',
+        params: {
+          description: item.description,
+          minutes: urgency.minutesRemaining,
+        },
         donationId: item.donationId,
         nowIso,
         idempotentSk: `DEADLINE#${item.donationId}`,

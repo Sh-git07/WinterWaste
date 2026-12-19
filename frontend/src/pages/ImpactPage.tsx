@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Flame, HandHeart, Info, Package, Truck, Users } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { api, getApiErrorMessage } from '../api/client';
 import { Layout } from '../components/Layout';
+import { formatIstDateTime } from '../utils/dateTime';
 
 interface ImpactStats {
   packetsRescued: number;
@@ -15,6 +17,7 @@ interface ImpactStats {
 }
 
 export function ImpactPage() {
+  const { t, i18n } = useTranslation();
   const [stats, setStats] = useState<ImpactStats | null>(null);
   const [includesDemoSeed, setIncludesDemoSeed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -27,30 +30,27 @@ export function ImpactPage() {
         setStats(data.stats);
         setIncludesDemoSeed(data.includesDemoSeed);
       })
-      .catch((err) => setError(getApiErrorMessage(err, 'Failed to load impact counters.')))
+      .catch((err) => setError(getApiErrorMessage(err, t('impact.loadErr'))))
       .finally(() => setLoading(false));
-  }, []);
+  }, [t]);
 
   const cards = stats
     ? [
-        { label: 'Meal packets rescued', value: stats.packetsRescued, icon: Package },
-        { label: 'Donations completed', value: stats.donationsCompleted, icon: Flame },
-        { label: 'Deliveries completed', value: stats.deliveriesCompleted, icon: Truck },
-        { label: 'Active donors', value: stats.activeDonors, icon: Users },
-        { label: 'Active NGOs & shelters', value: stats.activeNgos, icon: HandHeart },
-        { label: 'Active volunteers', value: stats.activeVolunteers, icon: Truck },
+        { label: t('impact.packetsRescued'), value: stats.packetsRescued, icon: Package },
+        { label: t('impact.donationsCompleted'), value: stats.donationsCompleted, icon: Flame },
+        { label: t('impact.deliveriesCompleted'), value: stats.deliveriesCompleted, icon: Truck },
+        { label: t('impact.activeDonors'), value: stats.activeDonors, icon: Users },
+        { label: t('impact.activeNgos'), value: stats.activeNgos, icon: HandHeart },
+        { label: t('impact.activeVolunteers'), value: stats.activeVolunteers, icon: Truck },
       ]
     : [];
 
   return (
-    <Layout
-      title="Impact Counters"
-      subtitle="Live atomic counters read directly from STATS#GLOBAL (no table scans)"
-    >
+    <Layout title={t('impact.pageTitle')} subtitle={t('impact.pageSubtitle')}>
       {includesDemoSeed && (
         <div className="mb-5 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
           <Info className="h-4 w-4 shrink-0 text-amber-700" />
-          Includes sample data seeded locally for demonstration (flagged `isDemoSeed`).
+          {t('impact.demoBanner')}
         </div>
       )}
 
@@ -90,9 +90,10 @@ export function ImpactPage() {
       )}
 
       <p className="mt-6 text-xs text-[#6A766F]">
-        Every counter above starts at zero unless a donation completes through NGO confirmation (or sample history is
-        explicitly loaded by the seed script).
-        {stats?.updatedAt ? ` Last updated: ${new Date(stats.updatedAt).toLocaleString()}.` : ''}
+        {t('impact.footer')}
+        {stats?.updatedAt
+          ? ` ${t('impact.lastUpdated', { time: formatIstDateTime(stats.updatedAt, i18n.language) })}`
+          : ''}
       </p>
     </Layout>
   );

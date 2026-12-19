@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, PackageCheck, Truck } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { api, getApiErrorMessage } from '../api/client';
 import { Layout } from '../components/Layout';
 import { DonationCard } from '../components/DonationCard';
@@ -10,6 +11,7 @@ import { LoadMoreButton } from '../components/LoadMoreButton';
 import type { Donation, PaginatedResponse } from '../types';
 
 export function VolunteerPage() {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<'open' | 'mine'>('open');
   const [openTasks, setOpenTasks] = useState<Donation[]>([]);
   const [openNextToken, setOpenNextToken] = useState<string | null>(null);
@@ -31,11 +33,11 @@ export function VolunteerPage() {
       setOpenTasks(data.items);
       setOpenNextToken(data.nextToken);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load open pickups.'));
+      setError(getApiErrorMessage(err, t('volunteer.loadOpenErr')));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   async function loadMoreOpen() {
     if (!openNextToken) return;
@@ -48,7 +50,7 @@ export function VolunteerPage() {
       setOpenTasks((prev) => [...prev, ...data.items]);
       setOpenNextToken(data.nextToken);
     } catch (err) {
-      setLoadMoreError(getApiErrorMessage(err, 'Could not load more pickups.'));
+      setLoadMoreError(getApiErrorMessage(err, t('volunteer.loadMoreOpenErr')));
     } finally {
       setLoadingMore(false);
     }
@@ -63,11 +65,11 @@ export function VolunteerPage() {
       setMyTasks(data.items);
       setMineNextToken(data.nextToken);
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load your tasks.'));
+      setError(getApiErrorMessage(err, t('volunteer.loadMineErr')));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   async function loadMoreMine() {
     if (!mineNextToken) return;
@@ -80,7 +82,7 @@ export function VolunteerPage() {
       setMyTasks((prev) => [...prev, ...data.items]);
       setMineNextToken(data.nextToken);
     } catch (err) {
-      setLoadMoreError(getApiErrorMessage(err, 'Could not load more tasks.'));
+      setLoadMoreError(getApiErrorMessage(err, t('volunteer.loadMoreMineErr')));
     } finally {
       setLoadingMore(false);
     }
@@ -104,7 +106,7 @@ export function VolunteerPage() {
       }
       setSuccess(okMsg);
     } catch (err) {
-      setError(getApiErrorMessage(err, `Failed to ${action} task.`));
+      setError(getApiErrorMessage(err, t('volunteer.actionErr', { action })));
       if (tab === 'open') void loadOpen();
       else void loadMine();
     } finally {
@@ -113,10 +115,7 @@ export function VolunteerPage() {
   }
 
   return (
-    <Layout
-      title="Volunteer Dispatch"
-      subtitle="Deliver claimed meals quickly while hot food stays safe (food details are read-only)"
-    >
+    <Layout title={t('volunteer.pageTitle')} subtitle={t('volunteer.pageSubtitle')}>
       <div className="mb-5 flex gap-2">
         <button
           type="button"
@@ -127,7 +126,7 @@ export function VolunteerPage() {
               : 'border border-[#D8CCB8] bg-white text-[#1B4332]'
           }`}
         >
-          Open Pickups
+          {t('volunteer.tabOpen')}
         </button>
         <button
           type="button"
@@ -138,7 +137,7 @@ export function VolunteerPage() {
               : 'border border-[#D8CCB8] bg-white text-[#1B4332]'
           }`}
         >
-          My Tasks
+          {t('volunteer.tabMine')}
         </button>
       </div>
 
@@ -159,42 +158,37 @@ export function VolunteerPage() {
         <LoadingSkeleton count={2} />
       ) : tab === 'open' ? (
         openTasks.length === 0 ? (
-          <EmptyState
-            title="No claimed pickups waiting"
-            description="When an NGO claims a donation, it appears here for volunteer pickup."
-          />
+          <EmptyState title={t('volunteer.emptyOpenTitle')} description={t('volunteer.emptyOpenDesc')} />
         ) : (
           <>
             <div className="grid gap-4 md:grid-cols-2">
-            {openTasks.map((d) => (
-              <DonationCard
-                key={d.donationId}
-                donation={d}
-                extra={
-                  <div className="rounded-xl bg-[#FAF6EF] px-3 py-2 text-xs text-[#33413A]">
-                    Deliver to: <strong>{d.claimedByNgoName}</strong>
-                    {d.claim?.ngoArea ? ` (${d.claim.ngoArea})` : ''}
-                  </div>
-                }
-                footer={
-                  <button
-                    type="button"
-                    disabled={busyId === d.donationId}
-                    onClick={() =>
-                      void runAction(d.donationId, 'accept', 'Task accepted! Switch to My Tasks to update pickup.')
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
-                  >
-                    {busyId === d.donationId ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Truck className="h-3.5 w-3.5" />
-                    )}
-                    Accept pickup
-                  </button>
-                }
-              />
-            ))}
+              {openTasks.map((d) => (
+                <DonationCard
+                  key={d.donationId}
+                  donation={d}
+                  extra={
+                    <div className="rounded-xl bg-[#FAF6EF] px-3 py-2 text-xs text-[#33413A]">
+                      {t('volunteer.deliverTo')}: <strong>{d.claimedByNgoName}</strong>
+                      {d.claim?.ngoArea ? ` (${d.claim.ngoArea})` : ''}
+                    </div>
+                  }
+                  footer={
+                    <button
+                      type="button"
+                      disabled={busyId === d.donationId}
+                      onClick={() => void runAction(d.donationId, 'accept', t('volunteer.acceptOk'))}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
+                    >
+                      {busyId === d.donationId ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Truck className="h-3.5 w-3.5" />
+                      )}
+                      {t('volunteer.acceptBtn')}
+                    </button>
+                  }
+                />
+              ))}
             </div>
             <LoadMoreButton
               hasMore={Boolean(openNextToken)}
@@ -205,60 +199,53 @@ export function VolunteerPage() {
           </>
         )
       ) : myTasks.length === 0 ? (
-        <EmptyState
-          title="No assigned tasks yet"
-          description="Accept an open pickup to start delivering meals across Kanpur & Lucknow."
-        />
+        <EmptyState title={t('volunteer.emptyMineTitle')} description={t('volunteer.emptyMineDesc')} />
       ) : (
         <>
           <div className="grid gap-4 md:grid-cols-2">
-          {myTasks.map((d) => (
-            <DonationCard
-              key={d.donationId}
-              donation={d}
-              extra={
-                <div className="space-y-2">
-                  <div className="rounded-xl bg-[#FAF6EF] px-3 py-2 text-xs text-[#33413A]">
-                    Drop-off: <strong>{d.claimedByNgoName}</strong>
-                    {d.claim?.ngoArea ? ` (${d.claim.ngoArea})` : ''}
+            {myTasks.map((d) => (
+              <DonationCard
+                key={d.donationId}
+                donation={d}
+                extra={
+                  <div className="space-y-2">
+                    <div className="rounded-xl bg-[#FAF6EF] px-3 py-2 text-xs text-[#33413A]">
+                      {t('volunteer.dropOff')}: <strong>{d.claimedByNgoName}</strong>
+                      {d.claim?.ngoArea ? ` (${d.claim.ngoArea})` : ''}
+                    </div>
+                    <DeliveryTimeline donation={d} />
                   </div>
-                  <DeliveryTimeline donation={d} />
-                </div>
-              }
-              footer={
-                d.effectiveStatus === 'ASSIGNED' ? (
-                  <button
-                    type="button"
-                    disabled={busyId === d.donationId}
-                    onClick={() =>
-                      void runAction(d.donationId, 'collect', 'Marked as collected! Deliver safely to the NGO.')
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
-                  >
-                    <PackageCheck className="h-3.5 w-3.5" />
-                    Mark collected
-                  </button>
-                ) : d.effectiveStatus === 'COLLECTED' ? (
-                  <button
-                    type="button"
-                    disabled={busyId === d.donationId}
-                    onClick={() =>
-                      void runAction(d.donationId, 'deliver', 'Marked as delivered! Waiting for NGO confirmation.')
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#C97A2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Mark delivered
-                  </button>
-                ) : (
-                  <span className="text-xs text-[#5A6760]">
-                    {d.effectiveStatus === 'COMPLETED'
-                      ? 'Completed and confirmed by NGO'
-                      : 'Delivered — awaiting NGO confirmation'}
-                  </span>
-                )
-              }
-            />
+                }
+                footer={
+                  d.effectiveStatus === 'ASSIGNED' ? (
+                    <button
+                      type="button"
+                      disabled={busyId === d.donationId}
+                      onClick={() => void runAction(d.donationId, 'collect', t('volunteer.collectOk'))}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
+                    >
+                      <PackageCheck className="h-3.5 w-3.5" />
+                      {t('volunteer.collectBtn')}
+                    </button>
+                  ) : d.effectiveStatus === 'COLLECTED' ? (
+                    <button
+                      type="button"
+                      disabled={busyId === d.donationId}
+                      onClick={() => void runAction(d.donationId, 'deliver', t('volunteer.deliverOk'))}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#C97A2B] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {t('volunteer.deliverBtn')}
+                    </button>
+                  ) : (
+                    <span className="text-xs text-[#5A6760]">
+                      {d.effectiveStatus === 'COMPLETED'
+                        ? t('volunteer.completedNote')
+                        : t('volunteer.awaitingConfirm')}
+                    </span>
+                  )
+                }
+              />
             ))}
           </div>
           <LoadMoreButton

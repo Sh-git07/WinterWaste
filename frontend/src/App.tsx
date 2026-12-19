@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
@@ -17,10 +18,11 @@ function ProtectedRoute({
   allowed?: Array<'donor' | 'ngo' | 'volunteer' | 'admin'>;
 }) {
   const { user, loading, apiDown, refreshMe, logout } = useAuth();
+  const { t } = useTranslation();
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF6EF] text-sm text-[#52796F]">
-        Verifying session...
+        {t('common.verifyingSession')}
       </div>
     );
   }
@@ -28,25 +30,24 @@ function ProtectedRoute({
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF6EF] px-4">
         <div className="max-w-md rounded-3xl border border-amber-200 bg-white p-6 text-center shadow-sm">
-          <h1 className="font-display text-xl font-semibold text-[#1B4332]">API temporarily unreachable</h1>
-          <p className="mt-2 text-sm text-[#5A6760]">
-            Could not reach the local WinterWaste SAM API on port 3000. Your session is preserved — start{' '}
-            <code className="rounded bg-[#F1E9DC] px-1">sam local start-api</code> and retry.
-          </p>
+          <h1 className="font-display text-xl font-semibold text-[#1B4332]">
+            {t('common.apiUnreachableTitle')}
+          </h1>
+          <p className="mt-2 text-sm text-[#5A6760]">{t('common.apiUnreachableBody')}</p>
           <div className="mt-4 flex justify-center gap-2">
             <button
               type="button"
               onClick={() => void refreshMe()}
               className="rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-white"
             >
-              Retry connection
+              {t('common.retry')}
             </button>
             <button
               type="button"
               onClick={logout}
               className="rounded-xl border border-[#D8CCB8] px-4 py-2 text-xs font-semibold text-[#1B4332]"
             >
-              Sign out
+              {t('common.signOut')}
             </button>
           </div>
         </div>

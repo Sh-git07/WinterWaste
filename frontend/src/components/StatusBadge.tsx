@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { DonationStatus } from '../types';
 
 const STATUS_STYLES: Record<DonationStatus, string> = {
@@ -12,11 +13,12 @@ const STATUS_STYLES: Record<DonationStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: DonationStatus }) {
+  const { t } = useTranslation();
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide ${STATUS_STYLES[status]}`}
     >
-      {status}
+      {t(`status.${status}`, { defaultValue: status })}
     </span>
   );
 }

@@ -1,4 +1,5 @@
 import { AlertCircle, ChevronDown, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 export function LoadMoreButton({
   hasMore,
@@ -11,6 +12,7 @@ export function LoadMoreButton({
   error?: string | null;
   onLoadMore: () => void;
 }) {
+  const { t } = useTranslation();
   if (!hasMore && !error) return null;
 
   return (
@@ -33,7 +35,7 @@ export function LoadMoreButton({
           ) : (
             <ChevronDown className="h-4 w-4" />
           )}
-          {loading ? 'Loading… · लोड हो रहा है…' : 'Load more · और देखें'}
+          {loading ? t('common.loadingMore') : t('common.loadMore')}
         </button>
       )}
     </div>

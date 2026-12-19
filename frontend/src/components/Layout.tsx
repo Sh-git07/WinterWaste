@@ -8,19 +8,22 @@ import {
   PackagePlus,
   Truck,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
+import { LanguageToggle } from './LanguageToggle';
 import { NotificationBell } from './NotificationBell';
 
 export function Layout({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const navItems = [
-    ...(user?.role === 'donor' ? [{ to: '/donor', label: 'Donate', icon: PackagePlus }] : []),
-    ...(user?.role === 'ngo' ? [{ to: '/ngo', label: 'NGO Hub', icon: HandHeart }] : []),
-    ...(user?.role === 'volunteer' ? [{ to: '/volunteer', label: 'Tasks', icon: Truck }] : []),
-    { to: '/impact', label: 'Impact', icon: BarChart3 },
-    ...(user ? [{ to: '/notifications', label: 'Alerts', icon: Bell }] : []),
+    ...(user?.role === 'donor' ? [{ to: '/donor', label: t('nav.donate'), icon: PackagePlus }] : []),
+    ...(user?.role === 'ngo' ? [{ to: '/ngo', label: t('nav.ngoHub'), icon: HandHeart }] : []),
+    ...(user?.role === 'volunteer' ? [{ to: '/volunteer', label: t('nav.tasks'), icon: Truck }] : []),
+    { to: '/impact', label: t('nav.impact'), icon: BarChart3 },
+    ...(user ? [{ to: '/notifications', label: t('nav.alerts'), icon: Bell }] : []),
   ];
 
   function handleLogout() {
@@ -38,8 +41,8 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
               <Flame className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-display text-lg font-semibold leading-tight">WinterWaste</div>
-              <div className="text-[11px] text-[#CBE0D5]">Winter surplus rescue</div>
+              <div className="font-display text-lg font-semibold leading-tight">{t('brand.name')}</div>
+              <div className="text-[11px] text-[#CBE0D5]">{t('brand.tagline')}</div>
             </div>
           </Link>
         </div>
@@ -71,8 +74,8 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
             <div className="space-y-3">
               <div className="rounded-xl bg-white/10 px-3 py-2.5">
                 <div className="truncate text-sm font-semibold text-white">{user.name}</div>
-                <div className="text-[11px] uppercase tracking-wider text-[#CBE0D5]">
-                  {user.role} · {user.area.split(',')[0]}
+                <div className="text-[11px] text-[#CBE0D5]">
+                  {t(`roles.${user.role}`)} · {user.area.split(',')[0]}
                 </div>
               </div>
               <button
@@ -81,7 +84,7 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-white/10"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Sign out
+                {t('common.signOut')}
               </button>
             </div>
           ) : (
@@ -90,13 +93,13 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
                 to="/login"
                 className="rounded-xl bg-white px-3 py-2 text-center text-xs font-semibold text-[#1B4332]"
               >
-                Sign in
+                {t('common.signIn')}
               </Link>
               <Link
                 to="/register"
                 className="rounded-xl border border-white/25 px-3 py-2 text-center text-xs font-semibold text-white"
               >
-                Register
+                {t('common.register')}
               </Link>
             </div>
           )}
@@ -105,18 +108,19 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[#E5DAC8] bg-[#FAF6EF]/95 px-4 py-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#E5DAC8] bg-[#FAF6EF]/95 px-4 py-3.5 backdrop-blur md:px-8">
           <div className="min-w-0">
-            <h1 className="font-display truncate text-2xl font-semibold text-[#1B4332]">{title}</h1>
+            <h1 className="font-display truncate text-xl font-semibold text-[#1B4332] sm:text-2xl">{title}</h1>
             {subtitle && <p className="truncate text-xs text-[#5A6760]">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
+            <LanguageToggle compact />
             <NotificationBell />
             {user && (
               <button
                 type="button"
                 onClick={handleLogout}
-                aria-label="Sign out"
+                aria-label={t('common.signOut')}
                 className="rounded-xl border border-[#D8CCB8] bg-white p-2 text-[#1B4332] md:hidden"
               >
                 <LogOut className="h-4 w-4" />

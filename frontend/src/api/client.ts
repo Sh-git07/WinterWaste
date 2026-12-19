@@ -1,4 +1,5 @@
 import axios from 'axios';
+import i18n from '../i18n';
 
 export const TOKEN_KEY = 'winterwaste_token';
 export const SESSION_EXPIRED_EVENT = 'winterwaste:session-expired';
@@ -37,15 +38,26 @@ api.interceptors.response.use(
 export interface ApiErrorBody {
   error?: string;
   code?: string;
+  remainingAttempts?: number;
+  lockedUntil?: string;
+  retryAfter?: number;
 }
 
-export function getApiErrorMessage(err: unknown, fallback = 'Something went wrong. Please try again.'): string {
+export function getApiErrorMessage(err: unknown, fallback?: string): string {
+  const defaultFallback = fallback || i18n.t('common.genericError');
   if (axios.isAxiosError<ApiErrorBody>(err)) {
     if (!err.response) {
-      return 'Cannot reach the local WinterWaste API (port 3000). Check that `sam local start-api` is running.';
+      return i18n.t('common.networkError');
     }
-    return err.response?.data?.error || err.message || fallback;
+    const code = err.response.data?.code;
+    if (code && i18n.exists(`errors.${code}`)) {
+      return i18n.t(`errors.${code}`, {
+        remaining: err.response.data?.remainingAttempts,
+        retryAfter: err.response.data?.retryAfter,
+      });
+    }
+    return err.response?.data?.error || err.message || defaultFallback;
   }
   if (err instanceof Error) return err.message;
-  return fallback;
+  return defaultFallback;
 }

@@ -8,8 +8,8 @@
   --color-cream-dark: #F1E9DC;
   --color-amber-warm: #C97A2B;
   --color-berry: #9B2C2C;
-  --font-serif: "Fraunces", Georgia, serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-serif: "Fraunces", "Noto Sans Devanagari", Georgia, serif;
+  --font-sans: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
 }
 
 body {

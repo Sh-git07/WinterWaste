@@ -139,8 +139,13 @@ router.post('/api/donations/:id/claim', async ({ event, params }) => {
   await createNotification(ddb, {
     userId: result.donation.donorId,
     type: 'claimed',
-    title: 'Donation claimed',
-    message: `${ngo.name} claimed "${result.donation.description}" (${result.donation.quantityPackets} packets).`,
+    titleKey: 'notif.claimed.title',
+    messageKey: 'notif.claimed.message',
+    params: {
+      ngoName: ngo.name,
+      description: result.donation.description,
+      packets: result.donation.quantityPackets,
+    },
     donationId,
     nowIso,
   });
@@ -383,8 +388,9 @@ router.post('/api/donations/:id/accept', async ({ event, params }) => {
       createNotification(ddb, {
         userId: donation.donorId,
         type: 'volunteer_assigned',
-        title: 'Volunteer assigned',
-        message: `${volunteer.name} accepted pickup for "${donation.description}".`,
+        titleKey: 'notif.volunteerAssignedDonor.title',
+        messageKey: 'notif.volunteerAssignedDonor.message',
+        params: { volunteerName: volunteer.name, description: donation.description },
         donationId,
         nowIso,
       }),
@@ -392,8 +398,9 @@ router.post('/api/donations/:id/accept', async ({ event, params }) => {
         ? createNotification(ddb, {
             userId: donation.claimedByNgoId,
             type: 'volunteer_assigned',
-            title: 'Volunteer on the way',
-            message: `${volunteer.name} will pick up "${donation.description}".`,
+            titleKey: 'notif.volunteerAssignedNgo.title',
+            messageKey: 'notif.volunteerAssignedNgo.message',
+            params: { volunteerName: volunteer.name, description: donation.description },
             donationId,
             nowIso,
           })
@@ -464,8 +471,9 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
       createNotification(ddb, {
         userId: donation.donorId,
         type: 'collected',
-        title: 'Food collected',
-        message: `Your donation "${donation.description}" was picked up and is en route.`,
+        titleKey: 'notif.collectedDonor.title',
+        messageKey: 'notif.collectedDonor.message',
+        params: { description: donation.description },
         donationId,
         nowIso,
       }),
@@ -473,8 +481,9 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
         ? createNotification(ddb, {
             userId: donation.claimedByNgoId,
             type: 'collected',
-            title: 'Meals collected',
-            message: `"${donation.description}" has been picked up and is headed to you.`,
+            titleKey: 'notif.collectedNgo.title',
+            messageKey: 'notif.collectedNgo.message',
+            params: { description: donation.description },
             donationId,
             nowIso,
           })
@@ -545,8 +554,12 @@ router.post('/api/donations/:id/deliver', async ({ event, params }) => {
       createNotification(ddb, {
         userId: donation.donorId,
         type: 'delivered',
-        title: 'Donation delivered',
-        message: `"${donation.description}" arrived at ${donation.claimedByNgoName ?? 'the NGO'}.`,
+        titleKey: 'notif.deliveredDonor.title',
+        messageKey: 'notif.deliveredDonor.message',
+        params: {
+          description: donation.description,
+          ngoName: donation.claimedByNgoName ?? 'NGO',
+        },
         donationId,
         nowIso,
       }),
@@ -554,8 +567,9 @@ router.post('/api/donations/:id/deliver', async ({ event, params }) => {
         ? createNotification(ddb, {
             userId: donation.claimedByNgoId,
             type: 'delivered',
-            title: 'Please confirm receipt',
-            message: `"${donation.description}" was marked delivered. Confirm receipt to complete.`,
+            titleKey: 'notif.deliveredNgo.title',
+            messageKey: 'notif.deliveredNgo.message',
+            params: { description: donation.description },
             donationId,
             nowIso,
           })
@@ -649,8 +663,9 @@ router.post('/api/donations/:id/confirm', async ({ event, params }) => {
     createNotification(ddb, {
       userId: meta.donorId,
       type: 'completed',
-      title: 'Rescue completed',
-      message: `${meta.quantityPackets} packets of "${meta.description}" were confirmed received.`,
+      titleKey: 'notif.completedDonor.title',
+      messageKey: 'notif.completedDonor.message',
+      params: { packets: meta.quantityPackets, description: meta.description },
       donationId,
       nowIso,
     }),
@@ -658,8 +673,9 @@ router.post('/api/donations/:id/confirm', async ({ event, params }) => {
       ? createNotification(ddb, {
           userId: meta.volunteerId,
           type: 'completed',
-          title: 'Delivery confirmed',
-          message: `The NGO confirmed receipt of "${meta.description}". Thank you!`,
+          titleKey: 'notif.completedVol.title',
+          messageKey: 'notif.completedVol.message',
+          params: { description: meta.description },
           donationId,
           nowIso,
         })

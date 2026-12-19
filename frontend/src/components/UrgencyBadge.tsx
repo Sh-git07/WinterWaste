@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Clock, Flame } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { UrgencyLevel } from '../types';
 
 interface UrgencyBadgeProps {
@@ -7,28 +8,6 @@ interface UrgencyBadgeProps {
   pickupDeadline: string;
   status: string;
   isHotMeal?: boolean;
-}
-
-function computeClientUrgency(preparedAt: string, pickupDeadline: string, status: string, nowMs: number): {
-  level: UrgencyLevel;
-  label: string;
-} {
-  if (status === 'EXPIRED') return { level: 'EXPIRED', label: 'Expired' };
-  const prepMs = Date.parse(preparedAt);
-  const deadMs = Date.parse(pickupDeadline);
-  const totalMs = Math.max(1, deadMs - prepMs);
-  const remMs = deadMs - nowMs;
-  if (remMs <= 0) return { level: 'EXPIRED', label: 'Expired' };
-
-  const mins = Math.ceil(remMs / 60000);
-  const pct = (remMs / totalMs) * 100;
-  const hrs = Math.floor(mins / 60);
-  const m = mins % 60;
-  const label = hrs === 0 ? `Pick up within ${m}m` : m === 0 ? `Pick up within ${hrs}h` : `Pick up within ${hrs}h ${m}m`;
-
-  if (pct <= 20 || remMs < 30 * 60 * 1000) return { level: 'RED', label };
-  if (pct <= 50) return { level: 'YELLOW', label };
-  return { level: 'GREEN', label };
 }
 
 const STYLES: Record<UrgencyLevel, string> = {
@@ -39,6 +18,7 @@ const STYLES: Record<UrgencyLevel, string> = {
 };
 
 export function UrgencyBadge({ preparedAt, pickupDeadline, status, isHotMeal }: UrgencyBadgeProps) {
+  const { t } = useTranslation();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -46,7 +26,37 @@ export function UrgencyBadge({ preparedAt, pickupDeadline, status, isHotMeal }: 
     return () => window.clearInterval(id);
   }, []);
 
-  const { level, label } = computeClientUrgency(preparedAt, pickupDeadline, status, nowMs);
+  let level: UrgencyLevel = 'GREEN';
+  let label = t('urgency.expired');
+
+  if (status !== 'EXPIRED') {
+    const prepMs = Date.parse(preparedAt);
+    const deadMs = Date.parse(pickupDeadline);
+    const totalMs = Math.max(1, deadMs - prepMs);
+    const remMs = deadMs - nowMs;
+
+    if (remMs <= 0) {
+      level = 'EXPIRED';
+      label = t('urgency.expired');
+    } else {
+      const mins = Math.ceil(remMs / 60000);
+      const pct = (remMs / totalMs) * 100;
+      const hrs = Math.floor(mins / 60);
+      const m = mins % 60;
+      label =
+        hrs === 0
+          ? t('urgency.pickUpMinutes', { m })
+          : m === 0
+            ? t('urgency.pickUpHours', { h: hrs })
+            : t('urgency.pickUpHoursMinutes', { h: hrs, m });
+
+      if (pct <= 20 || remMs < 30 * 60 * 1000) level = 'RED';
+      else if (pct <= 50) level = 'YELLOW';
+      else level = 'GREEN';
+    }
+  } else {
+    level = 'EXPIRED';
+  }
 
   return (
     <span
