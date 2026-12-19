@@ -1,21 +1,7 @@
-# Dependencies
 node_modules/
-frontend/node_modules/
-
-# Build & SAM artifacts
 dist/
-frontend/dist/
 .aws-sam/
-*.tsbuildinfo
-
-# Local secrets & env
 .env
 .env.*
-env.json
 !.env.example
-!env.example.json
-
-# OS & editor
-.DS_Store
-Thumbs.db
-*.log
+env.json
