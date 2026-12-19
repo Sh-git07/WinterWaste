@@ -7,6 +7,7 @@ import { HttpError, json, parseJsonBody, requireAuth, requireRole } from '../lib
 import { Router } from '../lib/router';
 import { findLocalityByArea, findLocalityById } from '../domain/localities';
 import { FOOD_SAFETY_DISCLAIMER, validateSafetyWindow } from '../domain/safety';
+import { rankNgosForDonation, scoreNgoMatch, type NgoCandidate } from '../domain/matching';
 import { createDonationSchema } from '../domain/schemas';
 import { storageAdapter } from '../services/storage';
 import { toDonationView } from '../services/donations';
@@ -103,10 +104,33 @@ router.post('/api/donations', async ({ event }) => {
 });
 
 router.get('/api/donations/marketplace', async ({ event, query }) => {
-  requireRole(event, ['ngo', 'admin']);
+  const auth = requireRole(event, ['ngo', 'admin']);
   const ddb = getDocClient();
   const now = new Date();
   const nowIso = now.toISOString();
+
+  // If caller is an NGO, load their profile once to attach match score + plain-language "why".
+  let callerNgo: NgoCandidate | null = null;
+  if (auth.role === 'ngo') {
+    const profRes = await ddb.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `USER#${auth.sub}`, SK: 'PROFILE' },
+      })
+    );
+    if (profRes.Item) {
+      callerNgo = {
+        userId: String(profRes.Item.userId),
+        name: String(profRes.Item.name),
+        area: String(profRes.Item.area),
+        lat: Number(profRes.Item.lat),
+        lng: Number(profRes.Item.lng),
+        nightShelter: Boolean(profRes.Item.nightShelter),
+        capacityPerDay: Number(profRes.Item.capacityPerDay ?? 100),
+        dietPrefs: (profRes.Item.dietPrefs ?? []) as NgoCandidate['dietPrefs'],
+      };
+    }
+  }
 
   // GSI1PK = MKT#AVAILABLE, GSI1SK = pickupDeadline (soonest-first), excluding already expired deadlines.
   const res = await ddb.send(
@@ -124,7 +148,29 @@ router.get('/api/donations/marketplace', async ({ event, query }) => {
 
   const items = ((res.Items ?? []) as DonationMetaItem[])
     .filter((item) => item.status === 'AVAILABLE')
-    .map((item) => toDonationView(item, now))
+    .map((item) => {
+      const view = toDonationView(item, now);
+      if (!callerNgo) return view;
+      const match = scoreNgoMatch(
+        {
+          lat: item.lat,
+          lng: item.lng,
+          foodType: item.foodType,
+          quantityPackets: item.quantityPackets,
+          dietaryTags: item.dietaryTags,
+        },
+        callerNgo
+      );
+      return {
+        ...view,
+        match: {
+          score: match.score,
+          distanceKm: match.distanceKm,
+          why: match.why,
+          nightShelterBoost: match.breakdown.nightShelter > 0,
+        },
+      };
+    })
     .filter((view) => view.effectiveStatus === 'AVAILABLE');
 
   const foodTypeFilter = query.foodType?.trim();
@@ -206,9 +252,55 @@ router.get('/api/donations/:id', async ({ event, params }) => {
   });
 });
 
-router.get('/api/donations/:id/matches', async ({ event }) => {
-  requireRole(event, ['donor', 'admin']);
-  return json(501, { error: 'NGO matching endpoint arrives in Phase 3.' });
+router.get('/api/donations/:id/matches', async ({ event, params }) => {
+  const auth = requireRole(event, ['donor', 'admin']);
+  const donationId = params.id;
+  const ddb = getDocClient();
+
+  const metaRes = await ddb.send(
+    new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+    })
+  );
+  const meta = metaRes.Item as DonationMetaItem | undefined;
+  if (!meta) {
+    throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+  }
+  if (auth.role === 'donor' && meta.donorId !== auth.sub) {
+    throw new HttpError(403, 'You can only view matches for your own donations.', 'FORBIDDEN');
+  }
+
+  const ngoRes = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE_NAME,
+      KeyConditionExpression: 'PK = :pk',
+      ExpressionAttributeValues: { ':pk': 'DIR#NGO' },
+    })
+  );
+  const candidates = (ngoRes.Items ?? []).map((item) => ({
+    userId: String(item.userId),
+    name: String(item.name),
+    area: String(item.area),
+    lat: Number(item.lat),
+    lng: Number(item.lng),
+    nightShelter: Boolean(item.nightShelter),
+    capacityPerDay: Number(item.capacityPerDay ?? 100),
+    dietPrefs: (item.dietPrefs ?? []) as NgoCandidate['dietPrefs'],
+  }));
+
+  const matches = rankNgosForDonation(
+    {
+      lat: meta.lat,
+      lng: meta.lng,
+      foodType: meta.foodType,
+      quantityPackets: meta.quantityPackets,
+      dietaryTags: meta.dietaryTags,
+    },
+    candidates
+  );
+
+  return json(200, { matches });
 });
 
 router.post('/api/donations/:id/cancel', async ({ event, params }) => {

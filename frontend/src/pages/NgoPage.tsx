@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, HandHeart, Loader2, ShieldAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Flame, HandHeart, Loader2, ShieldAlert } from 'lucide-react';
 import { api, getApiErrorMessage } from '../api/client';
 import { Layout } from '../components/Layout';
 import { DonationCard } from '../components/DonationCard';
@@ -175,6 +175,22 @@ export function NgoPage() {
                 <DonationCard
                   key={d.donationId}
                   donation={d}
+                  extra={
+                    d.match ? (
+                      <div className="rounded-xl bg-[#FAF6EF] px-3 py-2 text-[11px] text-[#33413A]">
+                        <div className="flex items-center justify-between gap-2 font-semibold text-[#1B4332]">
+                          <span>Match score: {d.match.score} / 100</span>
+                          {d.match.nightShelterBoost && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C97A2B]/15 px-2 py-0.5 text-[10px] text-[#8A4F12]">
+                              <Flame className="h-2.5 w-2.5" />
+                              Night shelter hot-meal boost
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[#5A6760]">{d.match.why}</p>
+                      </div>
+                    ) : undefined
+                  }
                   footer={
                     <button
                       type="button"

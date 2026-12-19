@@ -74,32 +74,51 @@ router.post('/api/auth/register', async ({ event }) => {
   };
 
   try {
-    await ddb.send(
-      new TransactWriteCommand({
-        TransactItems: [
-          {
-            Put: {
-              TableName: TABLE_NAME,
-              Item: {
-                PK: `EMAIL#${input.email}`,
-                SK: 'LOOKUP',
-                userId,
-                role: input.role,
-                createdAt: now,
-              },
-              ConditionExpression: 'attribute_not_exists(PK)',
-            },
+    const transactItems: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']> = [
+      {
+        Put: {
+          TableName: TABLE_NAME,
+          Item: {
+            PK: `EMAIL#${input.email}`,
+            SK: 'LOOKUP',
+            userId,
+            role: input.role,
+            createdAt: now,
           },
-          {
-            Put: {
-              TableName: TABLE_NAME,
-              Item: profileItem,
-              ConditionExpression: 'attribute_not_exists(PK)',
-            },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      },
+      {
+        Put: {
+          TableName: TABLE_NAME,
+          Item: profileItem,
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      },
+    ];
+
+    if (input.role === 'ngo') {
+      transactItems.push({
+        Put: {
+          TableName: TABLE_NAME,
+          Item: {
+            PK: 'DIR#NGO',
+            SK: `USER#${userId}`,
+            userId,
+            name: profileItem.name,
+            area: profileItem.area,
+            lat: profileItem.lat,
+            lng: profileItem.lng,
+            nightShelter: profileItem.nightShelter,
+            capacityPerDay: profileItem.capacityPerDay ?? 100,
+            dietPrefs: profileItem.dietPrefs,
           },
-        ],
-      })
-    );
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      });
+    }
+
+    await ddb.send(new TransactWriteCommand({ TransactItems: transactItems }));
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'name' in err && err.name === 'TransactionCanceledException') {
       throw new HttpError(409, 'An account with this email already exists.', 'EMAIL_EXISTS');

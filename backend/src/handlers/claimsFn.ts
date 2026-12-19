@@ -6,6 +6,7 @@ import { HttpError, json, requireRole } from '../lib/http';
 import { Router } from '../lib/router';
 import { executeAtomicClaim } from '../services/claimService';
 import { toDonationView } from '../services/donations';
+import { createNotification } from '../services/notifications';
 import { markActiveActor } from '../services/stats';
 import type { ClaimItem, DeliveryItem, DonationMetaItem, DonationView } from '../domain/types';
 
@@ -133,6 +134,15 @@ router.post('/api/donations/:id/claim', async ({ event, params }) => {
       nowIso,
     }
   );
+
+  await createNotification(ddb, {
+    userId: result.donation.donorId,
+    type: 'claimed',
+    title: 'Donation claimed',
+    message: `${ngo.name} claimed "${result.donation.description}" (${result.donation.quantityPackets} packets).`,
+    donationId,
+    nowIso,
+  });
 
   return json(200, {
     donation: toDonationView(result.donation, now, result.claim, null),
@@ -275,6 +285,28 @@ router.post('/api/donations/:id/accept', async ({ event, params }) => {
   }
 
   const [donation] = await hydrateDonations([donationId], now);
+  if (donation) {
+    await Promise.all([
+      createNotification(ddb, {
+        userId: donation.donorId,
+        type: 'volunteer_assigned',
+        title: 'Volunteer assigned',
+        message: `${volunteer.name} accepted pickup for "${donation.description}".`,
+        donationId,
+        nowIso,
+      }),
+      donation.claimedByNgoId
+        ? createNotification(ddb, {
+            userId: donation.claimedByNgoId,
+            type: 'volunteer_assigned',
+            title: 'Volunteer on the way',
+            message: `${volunteer.name} will pick up "${donation.description}".`,
+            donationId,
+            nowIso,
+          })
+        : Promise.resolve(false),
+    ]);
+  }
   return json(200, { donation });
 });
 
@@ -334,6 +366,28 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
   }
 
   const [donation] = await hydrateDonations([donationId], now);
+  if (donation) {
+    await Promise.all([
+      createNotification(ddb, {
+        userId: donation.donorId,
+        type: 'collected',
+        title: 'Food collected',
+        message: `Your donation "${donation.description}" was picked up and is en route.`,
+        donationId,
+        nowIso,
+      }),
+      donation.claimedByNgoId
+        ? createNotification(ddb, {
+            userId: donation.claimedByNgoId,
+            type: 'collected',
+            title: 'Meals collected',
+            message: `"${donation.description}" has been picked up and is headed to you.`,
+            donationId,
+            nowIso,
+          })
+        : Promise.resolve(false),
+    ]);
+  }
   return json(200, { donation });
 });
 
@@ -393,6 +447,28 @@ router.post('/api/donations/:id/deliver', async ({ event, params }) => {
   }
 
   const [donation] = await hydrateDonations([donationId], now);
+  if (donation) {
+    await Promise.all([
+      createNotification(ddb, {
+        userId: donation.donorId,
+        type: 'delivered',
+        title: 'Donation delivered',
+        message: `"${donation.description}" arrived at ${donation.claimedByNgoName ?? 'the NGO'}.`,
+        donationId,
+        nowIso,
+      }),
+      donation.claimedByNgoId
+        ? createNotification(ddb, {
+            userId: donation.claimedByNgoId,
+            type: 'delivered',
+            title: 'Please confirm receipt',
+            message: `"${donation.description}" was marked delivered. Confirm receipt to complete.`,
+            donationId,
+            nowIso,
+          })
+        : Promise.resolve(false),
+    ]);
+  }
   return json(200, { donation });
 });
 
@@ -477,6 +553,24 @@ router.post('/api/donations/:id/confirm', async ({ event, params }) => {
     markActiveActor(ddb, 'donor', meta.donorId, nowIso),
     markActiveActor(ddb, 'ngo', auth.sub, nowIso),
     meta.volunteerId ? markActiveActor(ddb, 'volunteer', meta.volunteerId, nowIso) : Promise.resolve(false),
+    createNotification(ddb, {
+      userId: meta.donorId,
+      type: 'completed',
+      title: 'Rescue completed',
+      message: `${meta.quantityPackets} packets of "${meta.description}" were confirmed received.`,
+      donationId,
+      nowIso,
+    }),
+    meta.volunteerId
+      ? createNotification(ddb, {
+          userId: meta.volunteerId,
+          type: 'completed',
+          title: 'Delivery confirmed',
+          message: `The NGO confirmed receipt of "${meta.description}". Thank you!`,
+          donationId,
+          nowIso,
+        })
+      : Promise.resolve(false),
   ]);
 
   const [donation] = await hydrateDonations([donationId], now);

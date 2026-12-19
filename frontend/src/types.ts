@@ -69,6 +69,43 @@ export interface Donation {
   updatedAt: string;
   claim?: ClaimRecord | null;
   delivery?: DeliveryRecord | null;
+  match?: {
+    score: number;
+    distanceKm: number;
+    why: string;
+    nightShelterBoost: boolean;
+  };
+}
+
+export interface NgoMatch {
+  ngo: {
+    userId: string;
+    name: string;
+    area: string;
+    nightShelter: boolean;
+    capacityPerDay: number;
+    dietPrefs: string[];
+  };
+  score: number;
+  distanceKm: number;
+  why: string;
+}
+
+export interface NotificationRecord {
+  notifId: string;
+  userId: string;
+  type:
+    | 'claimed'
+    | 'volunteer_assigned'
+    | 'collected'
+    | 'delivered'
+    | 'completed'
+    | 'deadline_approaching';
+  title: string;
+  message: string;
+  donationId: string;
+  read: boolean;
+  createdAt: string;
 }
 
 export interface LocalityOption {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, ImagePlus, Loader2, ShieldAlert, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Flame, ImagePlus, Loader2, ShieldAlert, Sparkles, XCircle } from 'lucide-react';
 import { api, getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Layout } from '../components/Layout';
@@ -15,6 +15,7 @@ import {
   type DonorSource,
   type FoodType,
   type LocalityOption,
+  type NgoMatch,
   type StorageMethod,
 } from '../types';
 
@@ -42,6 +43,8 @@ export function DonorPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [matchesById, setMatchesById] = useState<Record<string, NgoMatch[]>>({});
+  const [loadingMatchId, setLoadingMatchId] = useState<string | null>(null);
 
   const [description, setDescription] = useState('');
   const [source, setSource] = useState<DonorSource>('wedding');
@@ -150,6 +153,27 @@ export function DonorPage() {
       setError(getApiErrorMessage(err, 'Could not publish donation.'));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function loadMatches(donationId: string) {
+    if (matchesById[donationId]) {
+      setMatchesById((prev) => {
+        const copy = { ...prev };
+        delete copy[donationId];
+        return copy;
+      });
+      return;
+    }
+    setLoadingMatchId(donationId);
+    setError(null);
+    try {
+      const { data } = await api.get<{ matches: NgoMatch[] }>(`/donations/${donationId}/matches`);
+      setMatchesById((prev) => ({ ...prev, [donationId]: data.matches }));
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not load NGO match rankings.'));
+    } finally {
+      setLoadingMatchId(null);
     }
   }
 
@@ -419,17 +443,69 @@ export function DonorPage() {
               <DonationCard
                 key={d.donationId}
                 donation={d}
+                extra={
+                  matchesById[d.donationId] ? (
+                    <div className="space-y-2 rounded-2xl border border-[#E5DAC8] bg-[#FAF6EF] p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#1B4332]">
+                        Ranked NGOs ({matchesById[d.donationId].length})
+                      </div>
+                      {matchesById[d.donationId].length === 0 ? (
+                        <p className="text-xs text-[#5A6760]">No registered NGOs yet.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {matchesById[d.donationId].slice(0, 3).map((m) => (
+                            <li
+                              key={m.ngo.userId}
+                              className="rounded-xl bg-white p-2.5 text-xs shadow-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-[#1A261F]">
+                                  {m.ngo.name}
+                                  {m.ngo.nightShelter && (
+                                    <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-[#C97A2B]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#8A4F12]">
+                                      <Flame className="h-2.5 w-2.5" />
+                                      Night Shelter
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="rounded-full bg-[#1B4332] px-2 py-0.5 text-[11px] font-semibold text-white">
+                                  {m.score} pts
+                                </span>
+                              </div>
+                              <p className="mt-1 text-[11px] text-[#5A6760]">{m.why}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : undefined
+                }
                 footer={
                   d.effectiveStatus === 'AVAILABLE' ? (
-                    <button
-                      type="button"
-                      disabled={cancellingId === d.donationId}
-                      onClick={() => void handleCancel(d.donationId)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      {cancellingId === d.donationId ? 'Cancelling...' : 'Cancel listing'}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        disabled={loadingMatchId === d.donationId}
+                        onClick={() => void loadMatches(d.donationId)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#1B4332] bg-white px-3 py-1.5 text-xs font-semibold text-[#1B4332] hover:bg-[#FAF6EF] disabled:opacity-60"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {matchesById[d.donationId]
+                          ? 'Hide matches'
+                          : loadingMatchId === d.donationId
+                            ? 'Ranking...'
+                            : 'Best NGO matches'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cancellingId === d.donationId}
+                        onClick={() => void handleCancel(d.donationId)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        {cancellingId === d.donationId ? 'Cancelling...' : 'Cancel listing'}
+                      </button>
+                    </>
                   ) : (
                     <span className="text-xs text-[#5A6760]">
                       {d.claimedByNgoName ? `Claimed by ${d.claimedByNgoName}` : `Status: ${d.effectiveStatus}`}

@@ -9,6 +9,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { NotificationBell } from './NotificationBell';
 
 export function Layout({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
   const { user, logout } = useAuth();
@@ -109,18 +110,19 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
             <h1 className="font-display truncate text-2xl font-semibold text-[#1B4332]">{title}</h1>
             {subtitle && <p className="truncate text-xs text-[#5A6760]">{subtitle}</p>}
           </div>
-          {user && (
-            <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            {user && (
               <button
                 type="button"
                 onClick={handleLogout}
                 aria-label="Sign out"
-                className="rounded-xl border border-[#D8CCB8] bg-white p-2 text-[#1B4332]"
+                className="rounded-xl border border-[#D8CCB8] bg-white p-2 text-[#1B4332] md:hidden"
               >
                 <LogOut className="h-4 w-4" />
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">{children}</main>
