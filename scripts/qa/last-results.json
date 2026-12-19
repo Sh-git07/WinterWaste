@@ -1,5 +1,5 @@
 {
-  "runId": 1797677113379,
+  "runId": 1797679880244,
   "baseUrl": "http://127.0.0.1:3000",
   "results": [
     {
@@ -156,10 +156,10 @@
     {
       "area": "AUTHZ",
       "name": "Unrelated donor reading full donation detail (with pickupAddress)",
-      "passed": false,
-      "detail": "status=200 (currently any authenticated user can read pickupAddress & claim/delivery metadata)",
+      "passed": true,
+      "detail": "status=403 (currently any authenticated user can read pickupAddress & claim/delivery metadata)",
       "severity": "Medium",
-      "reproduction": "GET /api/donations/a4c79ea2-0d22-426c-9692-2eaeddd2e998 as unrelated donor2"
+      "reproduction": "GET /api/donations/5ca25ee5-8aa4-4f7d-a07f-ece9fec7c39d as unrelated donor2"
     },
     {
       "area": "STATE",
@@ -277,7 +277,7 @@
       "area": "RACE",
       "name": "10 concurrent NGOs claim -> 1x200, 9x409",
       "passed": true,
-      "detail": "wins=1, 409s=9, all=200,409,409,409,409,409,409,409,409,409",
+      "detail": "wins=1, 409s=9, all=409,409,409,200,409,409,409,409,409,409",
       "severity": "Critical",
       "reproduction": "10 parallel POST /api/donations/:id/claim"
     },
@@ -285,7 +285,7 @@
       "area": "RACE",
       "name": "2 concurrent volunteers accept -> 1x200, 1x409",
       "passed": true,
-      "detail": "statuses=200,409",
+      "detail": "statuses=409,200",
       "severity": "Critical",
       "reproduction": "2 parallel POST /api/donations/:id/accept"
     },
@@ -329,7 +329,7 @@
       "area": "TIME",
       "name": "IST (+05:30) input normalized & stored as UTC ISO",
       "passed": true,
-      "detail": "status=201, deadline=2026-12-19T12:16:56.345Z",
+      "detail": "status=201, deadline=2026-12-19T13:03:03.189Z",
       "severity": "Medium"
     },
     {
@@ -441,29 +441,49 @@
       "area": "DATA",
       "name": "Marketplace ordered soonest-first by pickupDeadline",
       "passed": true,
-      "detail": "count=3",
+      "detail": "count=4",
       "severity": "Medium"
     },
     {
       "area": "DATA",
-      "name": "Empty donor /mine returns []",
+      "name": "Marketplace list items contain no imageData",
+      "passed": true,
+      "detail": "checked=4",
+      "severity": "High"
+    },
+    {
+      "area": "DATA",
+      "name": "Empty donor /mine returns {items:[], nextToken:null}",
       "passed": true,
       "detail": "len=0",
       "severity": "Low"
     },
     {
       "area": "DATA",
-      "name": "Marketplace supports cursor pagination (limit/nextToken)",
-      "passed": false,
-      "detail": "no pagination implemented (returns full GSI1 Query result)",
-      "severity": "Low",
-      "reproduction": "GET /api/donations/marketplace?limit=2 returns no pagination cursor"
+      "name": "Marketplace supports cursor pagination ({items, nextToken})",
+      "passed": true,
+      "detail": "items=2, hasNext=true",
+      "severity": "Medium"
+    },
+    {
+      "area": "DATA",
+      "name": "Tampered nextToken rejected -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "DATA",
+      "name": "Cross-owner notification nextToken rejected -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
     },
     {
       "area": "RESILIENCE",
       "name": "50 sequential GET /api/localities succeed",
       "passed": true,
-      "detail": "failures=0, avg=1102ms, max=1157ms",
+      "detail": "failures=0, avg=1113ms, max=1153ms",
       "severity": "High"
     },
     {

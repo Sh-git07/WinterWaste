@@ -1,4 +1,6 @@
-import { AlertTriangle, Flame, MapPin, Package, Utensils } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, Flame, Image as ImageIcon, Loader2, MapPin, Package, Utensils } from 'lucide-react';
+import { api, getApiErrorMessage } from '../api/client';
 import {
   FOOD_TYPE_LABELS,
   SOURCE_LABELS,
@@ -17,6 +19,23 @@ export function DonationCard({
   footer?: React.ReactNode;
   extra?: React.ReactNode;
 }) {
+  const [loadedImage, setLoadedImage] = useState<string | undefined>(donation.imageData);
+  const [loadingImage, setLoadingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+
+  async function fetchImage() {
+    setLoadingImage(true);
+    setImageError(null);
+    try {
+      const { data } = await api.get<{ imageData: string }>(`/donations/${donation.donationId}/image`);
+      setLoadedImage(data.imageData);
+    } catch (err) {
+      setImageError(getApiErrorMessage(err, 'Could not load photo.'));
+    } finally {
+      setLoadingImage(false);
+    }
+  }
+
   const showCountdown =
     donation.effectiveStatus === 'AVAILABLE' || donation.effectiveStatus === 'EXPIRED';
 
@@ -47,13 +66,30 @@ export function DonationCard({
         )}
       </div>
 
-      {donation.imageData && (
+      {loadedImage ? (
         <img
-          src={donation.imageData}
+          src={loadedImage}
           alt={donation.description}
           className="mb-3 h-36 w-full rounded-2xl object-cover"
         />
-      )}
+      ) : donation.hasImage ? (
+        <div className="mb-3 flex flex-col gap-1.5">
+          <button
+            type="button"
+            disabled={loadingImage}
+            onClick={() => void fetchImage()}
+            className="inline-flex w-fit items-center gap-1.5 rounded-xl border border-[#D8CCB8] bg-[#FAF6EF] px-3 py-1.5 text-xs font-medium text-[#1B4332] hover:bg-[#F1E9DC] disabled:opacity-60"
+          >
+            {loadingImage ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ImageIcon className="h-3.5 w-3.5" />
+            )}
+            {loadingImage ? 'Loading photo…' : 'View photo · फ़ोटो देखें'}
+          </button>
+          {imageError && <span className="text-[11px] text-red-700">{imageError}</span>}
+        </div>
+      ) : null}
 
       <h3 className="font-display text-lg font-semibold text-[#1A261F]">{donation.description}</h3>
       <p className="mt-0.5 text-xs text-[#5A6760]">

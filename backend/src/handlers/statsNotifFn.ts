@@ -1,9 +1,10 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { getDocClient } from '../lib/db';
 import { HttpError, json, requireAuth } from '../lib/http';
+import { decodeAndValidateNextToken, encodeNextToken, parsePageLimit } from '../lib/pagination';
 import { Router } from '../lib/router';
 import { LOCALITIES } from '../domain/localities';
-import { listNotifications, markNotificationRead } from '../services/notifications';
+import { listNotifications, listNotificationsPage, markNotificationRead } from '../services/notifications';
 import { getGlobalStats } from '../services/stats';
 
 const router = new Router();
@@ -21,12 +22,25 @@ router.get('/api/stats/impact', async () => {
   });
 });
 
-router.get('/api/notifications', async ({ event }) => {
+router.get('/api/notifications', async ({ event, query }) => {
   const auth = requireAuth(event);
   const ddb = getDocClient();
-  const notifications = await listNotifications(ddb, auth.sub);
-  const unreadCount = notifications.filter((n) => !n.read).length;
-  return json(200, { notifications, unreadCount });
+  const limit = parsePageLimit(query.limit);
+  const expectedPk = `NOTIF#${auth.sub}`;
+  const exclusiveStartKey = decodeAndValidateNextToken(query.nextToken, { PK: expectedPk });
+
+  const { items, lastEvaluatedKey } = await listNotificationsPage(
+    ddb,
+    auth.sub,
+    limit,
+    exclusiveStartKey
+  );
+  const unreadCount = items.filter((n) => !n.read).length;
+  return json(200, {
+    items,
+    nextToken: encodeNextToken(lastEvaluatedKey),
+    unreadCount,
+  });
 });
 
 router.post('/api/notifications/read-all', async ({ event }) => {

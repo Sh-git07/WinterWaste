@@ -6,12 +6,17 @@ import { DonationCard } from '../components/DonationCard';
 import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
-import type { Donation } from '../types';
+import { LoadMoreButton } from '../components/LoadMoreButton';
+import type { Donation, PaginatedResponse } from '../types';
 
 export function VolunteerPage() {
   const [tab, setTab] = useState<'open' | 'mine'>('open');
   const [openTasks, setOpenTasks] = useState<Donation[]>([]);
+  const [openNextToken, setOpenNextToken] = useState<string | null>(null);
   const [myTasks, setMyTasks] = useState<Donation[]>([]);
+  const [mineNextToken, setMineNextToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,9 +25,11 @@ export function VolunteerPage() {
   const loadOpen = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
-      const { data } = await api.get<{ donations: Donation[] }>('/tasks/open');
-      setOpenTasks(data.donations);
+      const { data } = await api.get<PaginatedResponse<Donation>>('/tasks/open', { params: { limit: 20 } });
+      setOpenTasks(data.items);
+      setOpenNextToken(data.nextToken);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load open pickups.'));
     } finally {
@@ -30,18 +37,54 @@ export function VolunteerPage() {
     }
   }, []);
 
+  async function loadMoreOpen() {
+    if (!openNextToken) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const { data } = await api.get<PaginatedResponse<Donation>>('/tasks/open', {
+        params: { limit: 20, nextToken: openNextToken },
+      });
+      setOpenTasks((prev) => [...prev, ...data.items]);
+      setOpenNextToken(data.nextToken);
+    } catch (err) {
+      setLoadMoreError(getApiErrorMessage(err, 'Could not load more pickups.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   const loadMine = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
-      const { data } = await api.get<{ donations: Donation[] }>('/tasks/mine');
-      setMyTasks(data.donations);
+      const { data } = await api.get<PaginatedResponse<Donation>>('/tasks/mine', { params: { limit: 20 } });
+      setMyTasks(data.items);
+      setMineNextToken(data.nextToken);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load your tasks.'));
     } finally {
       setLoading(false);
     }
   }, []);
+
+  async function loadMoreMine() {
+    if (!mineNextToken) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const { data } = await api.get<PaginatedResponse<Donation>>('/tasks/mine', {
+        params: { limit: 20, nextToken: mineNextToken },
+      });
+      setMyTasks((prev) => [...prev, ...data.items]);
+      setMineNextToken(data.nextToken);
+    } catch (err) {
+      setLoadMoreError(getApiErrorMessage(err, 'Could not load more tasks.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     if (tab === 'open') void loadOpen();
@@ -121,7 +164,8 @@ export function VolunteerPage() {
             description="When an NGO claims a donation, it appears here for volunteer pickup."
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
             {openTasks.map((d) => (
               <DonationCard
                 key={d.donationId}
@@ -151,7 +195,14 @@ export function VolunteerPage() {
                 }
               />
             ))}
-          </div>
+            </div>
+            <LoadMoreButton
+              hasMore={Boolean(openNextToken)}
+              loading={loadingMore}
+              error={loadMoreError}
+              onLoadMore={() => void loadMoreOpen()}
+            />
+          </>
         )
       ) : myTasks.length === 0 ? (
         <EmptyState
@@ -159,7 +210,8 @@ export function VolunteerPage() {
           description="Accept an open pickup to start delivering meals across Kanpur & Lucknow."
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
           {myTasks.map((d) => (
             <DonationCard
               key={d.donationId}
@@ -207,8 +259,15 @@ export function VolunteerPage() {
                 )
               }
             />
-          ))}
-        </div>
+            ))}
+          </div>
+          <LoadMoreButton
+            hasMore={Boolean(mineNextToken)}
+            loading={loadingMore}
+            error={loadMoreError}
+            onLoadMore={() => void loadMoreMine()}
+          />
+        </>
       )}
     </Layout>
   );

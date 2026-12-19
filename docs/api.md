@@ -15,10 +15,11 @@ Authenticated endpoints require `Authorization: Bearer <jwt>`. Role and user ID 
 
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| `POST` | `/api/donations` | `donor` | Validates Zod schema, safety window (`hot_meal` 2h, `bakery` 12h, `packaged` 24h, `raw_produce` 48h), and ≤150 KB JPEG data URL. Returns `201`. |
-| `GET` | `/api/donations/marketplace` | `ngo`, `admin` | GSI1 soonest-first query with optional `?foodType=&dietaryTag=&area=&urgency=&source=`. Excludes expired items lazily. Attaches NGO `match` score + `why` for NGO callers. |
-| `GET` | `/api/donations/mine` | `donor` | Donor's listings via GSI2. |
-| `GET` | `/api/donations/:id` | Any | Full donation + `claim` + `delivery` + lazy `effectiveStatus` + `urgency`. |
+| `POST` | `/api/donations` | `donor` | Validates Zod schema, safety window (`hot_meal` 2h, `bakery` 12h, `packaged` 24h, `raw_produce` 48h), and ≤150 KB JPEG data URL. Images are stored in a separate item `DONATION#<id>/IMAGE` (`META` stores `hasImage: boolean`, never `imageData`). Returns `201`. |
+| `GET` | `/api/donations/marketplace` | `ngo`, `admin` | GSI1 soonest-first query with `?limit=20&nextToken=&foodType=&dietaryTag=&area=&urgency=&source=`. Returns `{ items, nextToken, disclaimer }`. `limit` defaults to `20`, capped at `50`. Never includes `imageData`. |
+| `GET` | `/api/donations/mine` | `donor` | Donor's listings via GSI2. Supports `?limit=&nextToken=`. Returns `{ items, nextToken }`. Never includes `imageData`. |
+| `GET` | `/api/donations/:id` | Authorized | Owner donor, claiming NGO, assigned volunteer, `admin`, NGO viewing `AVAILABLE`, or volunteer viewing `CLAIMED` (`403` otherwise). Includes `imageData` (reads `IMAGE` item with legacy inline fallback). |
+| `GET` | `/api/donations/:id/image` | Authorized | Same authz as `GET /api/donations/:id`. Returns `{ donationId, imageData, contentType }` from `DONATION#<id>/IMAGE` (legacy inline fallback) or `404` if none. |
 | `GET` | `/api/donations/:id/matches` | `donor` (owner), `admin` | Ranked NGOs from `DIR#NGO` using haversine distance (50%), capacity fit (25%), diet match (15%), and `nightShelter` bonus for `hot_meal` (10%). |
 | `POST` | `/api/donations/:id/cancel` | `donor` (owner) | Only allowed while `AVAILABLE`; returns `409` otherwise, `403` for non-owners. |
 
@@ -27,9 +28,9 @@ Authenticated endpoints require `Authorization: Bearer <jwt>`. Role and user ID 
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | `POST` | `/api/donations/:id/claim` | `ngo` | Atomic `TransactWriteItems` `AVAILABLE → CLAIMED` with `pickupDeadline > now`. Returns `409` on race or expiry. |
-| `GET` | `/api/claims/mine` | `ngo` | Claimed donations via GSI2. |
-| `GET` | `/api/tasks/open` | `volunteer` | `CLAIMED` donations waiting for a volunteer (`GSI1PK = MKT#CLAIMED`). |
-| `GET` | `/api/tasks/mine` | `volunteer` | Assigned/completed deliveries via GSI2. |
+| `GET` | `/api/claims/mine` | `ngo` | Claimed donations via GSI2. Supports `?limit=&nextToken=`. Returns `{ items, nextToken }` (no `imageData`). |
+| `GET` | `/api/tasks/open` | `volunteer` | `CLAIMED` donations waiting for a volunteer (`GSI1PK = MKT#CLAIMED`). Supports `?limit=&nextToken=`. Returns `{ items, nextToken }` (no `imageData`). |
+| `GET` | `/api/tasks/mine` | `volunteer` | Assigned/completed deliveries via GSI2. Supports `?limit=&nextToken=`. Returns `{ items, nextToken }` (no `imageData`). |
 | `POST` | `/api/donations/:id/accept` | `volunteer` | Atomic `CLAIMED → ASSIGNED`. |
 | `POST` | `/api/donations/:id/collect` | assigned `volunteer` | `ASSIGNED → COLLECTED` (`403` if another volunteer). |
 | `POST` | `/api/donations/:id/deliver` | assigned `volunteer` | `COLLECTED → DELIVERED` (`403` if another volunteer). |
@@ -41,9 +42,11 @@ Authenticated endpoints require `Authorization: Bearer <jwt>`. Role and user ID 
 |---|---|---|---|
 | `GET` | `/api/localities` | Public | Seeded Kanpur & Lucknow localities with coordinates. |
 | `GET` | `/api/stats/impact` | Public | Reads `STATS#GLOBAL/COUNTERS` only. Returns `{ stats, includesDemoSeed }`. |
-| `GET` | `/api/notifications` | Any | Up to 50 newest notifications + `unreadCount`. |
+| `GET` | `/api/notifications` | Any | Supports `?limit=&nextToken=`. Returns `{ items, nextToken, unreadCount }`. |
 | `POST` | `/api/notifications/:id/read` | Owner | Marks one notification read. |
 | `POST` | `/api/notifications/read-all` | Any | Marks all unread notifications read for the caller. |
+
+> **Pagination rules:** `limit` defaults to `20`, max `50` (values above `50` are capped; non-positive or non-integer values return `400`). `nextToken` is base64url JSON of DynamoDB `LastEvaluatedKey`, validated with Zod and scoped to the caller's partition/index (`400` if tampered or cross-owner). Handlers loop internally so a 1 MB DynamoDB page boundary never drops results. *(Note: this repository does not have an admin feedback endpoint.)*
 
 ## Error Codes
 

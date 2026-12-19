@@ -3,6 +3,7 @@ import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dyn
 import { getDocClient } from '../lib/db';
 import { TABLE_NAME } from '../lib/config';
 import { HttpError, json, requireRole } from '../lib/http';
+import { decodeAndValidateNextToken, encodeNextToken, parsePageLimit } from '../lib/pagination';
 import { Router } from '../lib/router';
 import { executeAtomicClaim } from '../services/claimService';
 import { toDonationView } from '../services/donations';
@@ -149,73 +150,165 @@ router.post('/api/donations/:id/claim', async ({ event, params }) => {
   });
 });
 
-router.get('/api/claims/mine', async ({ event }) => {
+router.get('/api/claims/mine', async ({ event, query }) => {
   const auth = requireRole(event, ['ngo']);
   const ddb = getDocClient();
   const now = new Date();
+  const limit = parsePageLimit(query.limit);
+  const expectedPk = `OWNER#${auth.sub}`;
+  let exclusiveStartKey = decodeAndValidateNextToken(query.nextToken, { GSI2PK: expectedPk });
 
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression: 'GSI2PK = :pk',
-      ExpressionAttributeValues: { ':pk': `OWNER#${auth.sub}` },
-      ScanIndexForward: false,
-    })
-  );
+  const claimIds: string[] = [];
+  let lastKey: Record<string, unknown> | undefined;
 
-  const claimItems = ((res.Items ?? []) as ClaimItem[]).filter((i) => i.SK === 'CLAIM');
-  const donations = await hydrateDonations(
-    claimItems.map((c) => c.donationId),
-    now
-  );
-  return json(200, { donations });
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI2',
+        KeyConditionExpression: 'GSI2PK = :pk',
+        ExpressionAttributeValues: { ':pk': expectedPk },
+        ScanIndexForward: false,
+        Limit: Math.max(limit - claimIds.length, 1),
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+
+    const pageItems = (res.Items ?? []) as ClaimItem[];
+    let pageLastEvaluated: Record<string, unknown> | undefined = res.LastEvaluatedKey;
+
+    for (let i = 0; i < pageItems.length; i++) {
+      const item = pageItems[i];
+      if (item.SK !== 'CLAIM') continue;
+      claimIds.push(item.donationId);
+      if (claimIds.length >= limit) {
+        if (i < pageItems.length - 1 || res.LastEvaluatedKey) {
+          pageLastEvaluated = {
+            PK: item.PK,
+            SK: item.SK,
+            GSI2PK: item.GSI2PK,
+            GSI2SK: item.GSI2SK,
+          };
+        } else {
+          pageLastEvaluated = undefined;
+        }
+        break;
+      }
+    }
+
+    lastKey = pageLastEvaluated;
+    exclusiveStartKey = lastKey as Record<string, string> | undefined;
+  } while (claimIds.length < limit && exclusiveStartKey);
+
+  const items = await hydrateDonations(claimIds, now);
+  return json(200, { items, nextToken: encodeNextToken(lastKey) });
 });
 
-router.get('/api/tasks/open', async ({ event }) => {
+router.get('/api/tasks/open', async ({ event, query }) => {
   requireRole(event, ['volunteer']);
   const ddb = getDocClient();
   const now = new Date();
+  const limit = parsePageLimit(query.limit);
+  let exclusiveStartKey = decodeAndValidateNextToken(query.nextToken, { GSI1PK: 'MKT#CLAIMED' });
 
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :pk',
-      ExpressionAttributeValues: { ':pk': 'MKT#CLAIMED' },
-      ScanIndexForward: true,
-    })
-  );
+  const openIds: string[] = [];
+  let lastKey: Record<string, unknown> | undefined;
 
-  const metas = ((res.Items ?? []) as DonationMetaItem[]).filter((i) => i.status === 'CLAIMED');
-  const donations = await hydrateDonations(
-    metas.map((m) => m.donationId),
-    now
-  );
-  return json(200, { donations });
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI1',
+        KeyConditionExpression: 'GSI1PK = :pk',
+        ExpressionAttributeValues: { ':pk': 'MKT#CLAIMED' },
+        ScanIndexForward: true,
+        Limit: Math.max(limit - openIds.length, 1),
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+
+    const pageItems = (res.Items ?? []) as DonationMetaItem[];
+    let pageLastEvaluated: Record<string, unknown> | undefined = res.LastEvaluatedKey;
+
+    for (let i = 0; i < pageItems.length; i++) {
+      const item = pageItems[i];
+      if (item.status !== 'CLAIMED') continue;
+      openIds.push(item.donationId);
+      if (openIds.length >= limit) {
+        if (i < pageItems.length - 1 || res.LastEvaluatedKey) {
+          pageLastEvaluated = {
+            PK: item.PK,
+            SK: item.SK,
+            GSI1PK: item.GSI1PK ?? 'MKT#CLAIMED',
+            GSI1SK: item.GSI1SK ?? item.pickupDeadline,
+          };
+        } else {
+          pageLastEvaluated = undefined;
+        }
+        break;
+      }
+    }
+
+    lastKey = pageLastEvaluated;
+    exclusiveStartKey = lastKey as Record<string, string> | undefined;
+  } while (openIds.length < limit && exclusiveStartKey);
+
+  const items = await hydrateDonations(openIds, now);
+  return json(200, { items, nextToken: encodeNextToken(lastKey) });
 });
 
-router.get('/api/tasks/mine', async ({ event }) => {
+router.get('/api/tasks/mine', async ({ event, query }) => {
   const auth = requireRole(event, ['volunteer']);
   const ddb = getDocClient();
   const now = new Date();
+  const limit = parsePageLimit(query.limit);
+  const expectedPk = `OWNER#${auth.sub}`;
+  let exclusiveStartKey = decodeAndValidateNextToken(query.nextToken, { GSI2PK: expectedPk });
 
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression: 'GSI2PK = :pk',
-      ExpressionAttributeValues: { ':pk': `OWNER#${auth.sub}` },
-      ScanIndexForward: false,
-    })
-  );
+  const deliveryIds: string[] = [];
+  let lastKey: Record<string, unknown> | undefined;
 
-  const deliveryItems = ((res.Items ?? []) as DeliveryItem[]).filter((i) => i.SK === 'DELIVERY');
-  const donations = await hydrateDonations(
-    deliveryItems.map((d) => d.donationId),
-    now
-  );
-  return json(200, { donations });
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI2',
+        KeyConditionExpression: 'GSI2PK = :pk',
+        ExpressionAttributeValues: { ':pk': expectedPk },
+        ScanIndexForward: false,
+        Limit: Math.max(limit - deliveryIds.length, 1),
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+
+    const pageItems = (res.Items ?? []) as DeliveryItem[];
+    let pageLastEvaluated: Record<string, unknown> | undefined = res.LastEvaluatedKey;
+
+    for (let i = 0; i < pageItems.length; i++) {
+      const item = pageItems[i];
+      if (item.SK !== 'DELIVERY') continue;
+      deliveryIds.push(item.donationId);
+      if (deliveryIds.length >= limit) {
+        if (i < pageItems.length - 1 || res.LastEvaluatedKey) {
+          pageLastEvaluated = {
+            PK: item.PK,
+            SK: item.SK,
+            GSI2PK: item.GSI2PK,
+            GSI2SK: item.GSI2SK,
+          };
+        } else {
+          pageLastEvaluated = undefined;
+        }
+        break;
+      }
+    }
+
+    lastKey = pageLastEvaluated;
+    exclusiveStartKey = lastKey as Record<string, string> | undefined;
+  } while (deliveryIds.length < limit && exclusiveStartKey);
+
+  const items = await hydrateDonations(deliveryIds, now);
+  return json(200, { items, nextToken: encodeNextToken(lastKey) });
 });
 
 router.post('/api/donations/:id/accept', async ({ event, params }) => {

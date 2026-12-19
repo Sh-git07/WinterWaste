@@ -68,6 +68,34 @@ export async function createNotification(
   }
 }
 
+export async function listNotificationsPage(
+  ddb: DynamoDBDocumentClient,
+  userId: string,
+  limit = 20,
+  exclusiveStartKey?: Record<string, string>
+): Promise<{ items: NotificationItem[]; lastEvaluatedKey?: Record<string, unknown> }> {
+  const items: NotificationItem[] = [];
+  let cursor: Record<string, unknown> | undefined = exclusiveStartKey;
+
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        KeyConditionExpression: 'PK = :pk',
+        ExpressionAttributeValues: { ':pk': `NOTIF#${userId}` },
+        ScanIndexForward: false,
+        Limit: Math.max(limit - items.length, 1),
+        ...(cursor ? { ExclusiveStartKey: cursor } : {}),
+      })
+    );
+    const page = (res.Items ?? []) as NotificationItem[];
+    items.push(...page);
+    cursor = res.LastEvaluatedKey;
+  } while (items.length < limit && cursor);
+
+  return { items: items.slice(0, limit), lastEvaluatedKey: cursor };
+}
+
 export async function listNotifications(
   ddb: DynamoDBDocumentClient,
   userId: string

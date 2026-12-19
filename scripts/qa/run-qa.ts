@@ -160,8 +160,8 @@ async function testAuthorization(donorToken: string, donorId: string) {
   record(area, 'NGO B cannot confirm NGO A claim -> 403', ngoBConfirm.status === 403, `status=${ngoBConfirm.status}`, 'Critical', 'POST /api/donations/:id/confirm with non-claiming NGO JWT');
 
   // 6. Reading another user's notifications -> API only exposes caller's own notifications, verify cross-user mark-read fails (404)
-  const donorNotifs = await req<{ notifications: { notifId: string }[] }>('GET', '/api/notifications', undefined, donorToken);
-  const firstNotifId = donorNotifs.data.notifications?.[0]?.notifId;
+  const donorNotifs = await req<{ items: { notifId: string }[] }>('GET', '/api/notifications', undefined, donorToken);
+  const firstNotifId = donorNotifs.data.items?.[0]?.notifId;
   if (firstNotifId) {
     const crossRead = await req(
       'POST',
@@ -437,8 +437,8 @@ async function testTime(donorToken: string, ngoA: string) {
     const claimExpired = await req('POST', `/api/donations/${shortId}/claim`, {}, ngoA);
     record(area, 'Claim after expiry -> 409', claimExpired.status === 409, `status=${claimExpired.status}`, 'Critical');
 
-    const mktAfter = await req<{ donations: { donationId: string }[] }>('GET', '/api/donations/marketplace', undefined, ngoA);
-    const stillVisible = mktAfter.data.donations?.some((d) => d.donationId === shortId);
+    const mktAfter = await req<{ items: { donationId: string }[] }>('GET', '/api/donations/marketplace?limit=50', undefined, ngoA);
+    const stillVisible = mktAfter.data.items?.some((d) => d.donationId === shortId);
     record(area, 'Expired donation excluded from marketplace', !stillVisible, `stillVisible=${Boolean(stillVisible)}`, 'High');
   } else {
     record(area, 'Create short-lived donation for lazy expiry test', false, `status=${shortRes.status}`, 'High');
@@ -485,27 +485,42 @@ async function testDataAndResilience(donorToken: string, ngoA: string) {
   const area = 'DATA';
 
   // Marketplace ordering check (soonest pickupDeadline first)
-  const mkt = await req<{ donations: { pickupDeadline: string }[] }>('GET', '/api/donations/marketplace', undefined, ngoA);
-  const deadlines = (mkt.data.donations ?? []).map((d) => Date.parse(d.pickupDeadline));
+  const mkt = await req<{ items: { pickupDeadline: string; imageData?: string }[]; nextToken: string | null }>(
+    'GET',
+    '/api/donations/marketplace?limit=50',
+    undefined,
+    ngoA
+  );
+  const deadlines = (mkt.data.items ?? []).map((d) => Date.parse(d.pickupDeadline));
   const sorted = deadlines.every((v, i) => i === 0 || v >= deadlines[i - 1]);
   record(area, 'Marketplace ordered soonest-first by pickupDeadline', sorted, `count=${deadlines.length}`, 'Medium');
 
-  // Empty state check for freshly registered donor / NGO / volunteer
-  const freshDonor = await registerUser({ name: 'Empty Donor', email: `qa-ed-${runId}@winterwaste.local`, role: 'donor' });
-  const freshMine = await req<{ donations: unknown[] }>('GET', '/api/donations/mine', undefined, freshDonor.data.token);
-  record(area, 'Empty donor /mine returns []', freshMine.status === 200 && freshMine.data.donations.length === 0, `len=${freshMine.data.donations?.length}`, 'Low');
+  const noImageInList = (mkt.data.items ?? []).every((d) => d.imageData === undefined);
+  record(area, 'Marketplace list items contain no imageData', noImageInList, `checked=${deadlines.length}`, 'High');
 
-  // Pagination check: marketplace/mine API currently lacks limit/nextToken pagination
-  const mktPageParam = await req<{ nextCursor?: string; nextToken?: string }>('GET', '/api/donations/marketplace?limit=2', undefined, ngoA);
-  const hasPagination = Boolean(mktPageParam.data.nextCursor || mktPageParam.data.nextToken);
+  // Empty state check for freshly registered donor
+  const freshDonor = await registerUser({ name: 'Empty Donor', email: `qa-ed-${runId}@winterwaste.local`, role: 'donor' });
+  const freshMine = await req<{ items: unknown[]; nextToken: string | null }>('GET', '/api/donations/mine', undefined, freshDonor.data.token);
+  record(area, 'Empty donor /mine returns {items:[], nextToken:null}', freshMine.status === 200 && Array.isArray(freshMine.data.items) && freshMine.data.items.length === 0 && freshMine.data.nextToken === null, `len=${freshMine.data.items?.length}`, 'Low');
+
+  // Pagination checks: response shape + tampered nextToken -> 400
+  const mktPageParam = await req<{ items: unknown[]; nextToken: string | null }>('GET', '/api/donations/marketplace?limit=2', undefined, ngoA);
+  const hasShape = mktPageParam.status === 200 && Array.isArray(mktPageParam.data.items) && 'nextToken' in mktPageParam.data;
   record(
     area,
-    'Marketplace supports cursor pagination (limit/nextToken)',
-    hasPagination,
-    hasPagination ? 'cursor returned' : 'no pagination implemented (returns full GSI1 Query result)',
-    'Low',
-    'GET /api/donations/marketplace?limit=2 returns no pagination cursor'
+    'Marketplace supports cursor pagination ({items, nextToken})',
+    hasShape,
+    `items=${mktPageParam.data.items?.length}, hasNext=${Boolean(mktPageParam.data.nextToken)}`,
+    'Medium'
   );
+
+  const tamperedToken = Buffer.from(JSON.stringify({ PK: 'DONATION#x', SK: 'META', GSI1PK: 'OTHER#SCOPE', GSI1SK: '2026-01-01' })).toString('base64url');
+  const badTokRes = await req('GET', `/api/donations/marketplace?nextToken=${encodeURIComponent(tamperedToken)}`, undefined, ngoA);
+  record(area, 'Tampered nextToken rejected -> 400', badTokRes.status === 400, `status=${badTokRes.status}`, 'High');
+
+  const crossOwnerTok = Buffer.from(JSON.stringify({ PK: 'NOTIF#other-user', SK: '2026-01-01#x' })).toString('base64url');
+  const badNotifTokRes = await req('GET', `/api/notifications?nextToken=${encodeURIComponent(crossOwnerTok)}`, undefined, ngoA);
+  record(area, 'Cross-owner notification nextToken rejected -> 400', badNotifTokRes.status === 400, `status=${badNotifTokRes.status}`, 'High');
 
   // Resilience: 50 sequential requests
   const resArea = 'RESILIENCE';

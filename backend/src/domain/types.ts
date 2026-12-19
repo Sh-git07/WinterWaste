@@ -43,10 +43,21 @@ export interface DonationMetaItem {
   claimedByNgoName?: string;
   volunteerId?: string;
   volunteerName?: string;
+  hasImage?: boolean;
+  /** @deprecated Legacy inline field; new writes store images in DONATION#<id>/IMAGE. */
   imageData?: string;
   isDemoSeed?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DonationImageItem {
+  PK: string;
+  SK: 'IMAGE';
+  donationId: string;
+  imageData: string;
+  contentType: string;
+  createdAt: string;
 }
 
 export interface ClaimItem {

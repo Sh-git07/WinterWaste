@@ -170,6 +170,12 @@ Resources:
             ApiId: !Ref WinterWasteHttpApi
             Path: /api/donations/{id}
             Method: GET
+        GetDonationImage:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/image
+            Method: GET
         DonationMatches:
           Type: HttpApi
           Properties:

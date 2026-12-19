@@ -6,6 +6,7 @@ import { Layout } from '../components/Layout';
 import { DonationCard } from '../components/DonationCard';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { LoadMoreButton } from '../components/LoadMoreButton';
 import { compressImageToJpegDataUrl } from '../utils/compressImage';
 import {
   MAX_WINDOW_HOURS,
@@ -16,6 +17,7 @@ import {
   type FoodType,
   type LocalityOption,
   type NgoMatch,
+  type PaginatedResponse,
   type StorageMethod,
 } from '../types';
 
@@ -37,6 +39,9 @@ const DIET_CHOICES: { value: DietaryTag; label: string }[] = [
 export function DonorPage() {
   const { user } = useAuth();
   const [donations, setDonations] = useState<Donation[]>([]);
+  const [nextToken, setNextToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [localities, setLocalities] = useState<LocalityOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,12 +70,14 @@ export function DonorPage() {
   const loadMine = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
       const [mineRes, locRes] = await Promise.all([
-        api.get<{ donations: Donation[] }>('/donations/mine'),
+        api.get<PaginatedResponse<Donation>>('/donations/mine', { params: { limit: 20 } }),
         api.get<{ localities: LocalityOption[] }>('/localities'),
       ]);
-      setDonations(mineRes.data.donations);
+      setDonations(mineRes.data.items);
+      setNextToken(mineRes.data.nextToken);
       setLocalities(locRes.data.localities);
       const match = locRes.data.localities.find((l) => l.area === user?.area);
       setLocalityId((prev) => prev || match?.id || locRes.data.localities[0]?.id || '');
@@ -80,6 +87,23 @@ export function DonorPage() {
       setLoading(false);
     }
   }, [user?.area]);
+
+  async function loadMoreMine() {
+    if (!nextToken) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const { data } = await api.get<PaginatedResponse<Donation>>('/donations/mine', {
+        params: { limit: 20, nextToken },
+      });
+      setDonations((prev) => [...prev, ...data.items]);
+      setNextToken(data.nextToken);
+    } catch (err) {
+      setLoadMoreError(getApiErrorMessage(err, 'Could not load more donations.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     void loadMine();
@@ -438,7 +462,8 @@ export function DonorPage() {
             description="Your active and past surplus food listings will appear here."
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
             {donations.map((d) => (
               <DonationCard
                 key={d.donationId}
@@ -514,7 +539,14 @@ export function DonorPage() {
                 }
               />
             ))}
-          </div>
+            </div>
+            <LoadMoreButton
+              hasMore={Boolean(nextToken)}
+              loading={loadingMore}
+              error={loadMoreError}
+              onLoadMore={() => void loadMoreMine()}
+            />
+          </>
         )}
       </section>
     </Layout>

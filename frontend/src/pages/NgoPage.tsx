@@ -7,7 +7,8 @@ import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { FilterPanel, type MarketplaceFilters } from '../components/FilterPanel';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
-import { SAFETY_DISCLAIMER, type Donation, type LocalityOption } from '../types';
+import { LoadMoreButton } from '../components/LoadMoreButton';
+import { SAFETY_DISCLAIMER, type Donation, type LocalityOption, type PaginatedResponse } from '../types';
 
 const DEFAULT_FILTERS: MarketplaceFilters = {
   foodType: '',
@@ -19,7 +20,11 @@ const DEFAULT_FILTERS: MarketplaceFilters = {
 export function NgoPage() {
   const [tab, setTab] = useState<'marketplace' | 'claims'>('marketplace');
   const [donations, setDonations] = useState<Donation[]>([]);
+  const [mktNextToken, setMktNextToken] = useState<string | null>(null);
   const [claims, setClaims] = useState<Donation[]>([]);
+  const [claimsNextToken, setClaimsNextToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [localities, setLocalities] = useState<LocalityOption[]>([]);
   const [filters, setFilters] = useState<MarketplaceFilters>(DEFAULT_FILTERS);
   const [loading, setLoading] = useState(true);
@@ -30,14 +35,16 @@ export function NgoPage() {
   const loadMarketplace = useCallback(async (f: MarketplaceFilters) => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
-      const params: Record<string, string> = {};
+      const params: Record<string, string | number> = { limit: 20 };
       if (f.foodType) params.foodType = f.foodType;
       if (f.dietaryTag) params.dietaryTag = f.dietaryTag;
       if (f.area) params.area = f.area;
       if (f.urgency) params.urgency = f.urgency;
-      const { data } = await api.get<{ donations: Donation[] }>('/donations/marketplace', { params });
-      setDonations(data.donations);
+      const { data } = await api.get<PaginatedResponse<Donation>>('/donations/marketplace', { params });
+      setDonations(data.items);
+      setMktNextToken(data.nextToken);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load marketplace listings.'));
     } finally {
@@ -45,18 +52,57 @@ export function NgoPage() {
     }
   }, []);
 
+  async function loadMoreMarketplace() {
+    if (!mktNextToken) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const params: Record<string, string | number> = { limit: 20, nextToken: mktNextToken };
+      if (filters.foodType) params.foodType = filters.foodType;
+      if (filters.dietaryTag) params.dietaryTag = filters.dietaryTag;
+      if (filters.area) params.area = filters.area;
+      if (filters.urgency) params.urgency = filters.urgency;
+      const { data } = await api.get<PaginatedResponse<Donation>>('/donations/marketplace', { params });
+      setDonations((prev) => [...prev, ...data.items]);
+      setMktNextToken(data.nextToken);
+    } catch (err) {
+      setLoadMoreError(getApiErrorMessage(err, 'Could not load more listings.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   const loadClaims = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
-      const { data } = await api.get<{ donations: Donation[] }>('/claims/mine');
-      setClaims(data.donations);
+      const { data } = await api.get<PaginatedResponse<Donation>>('/claims/mine', { params: { limit: 20 } });
+      setClaims(data.items);
+      setClaimsNextToken(data.nextToken);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load your claims.'));
     } finally {
       setLoading(false);
     }
   }, []);
+
+  async function loadMoreClaims() {
+    if (!claimsNextToken) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const { data } = await api.get<PaginatedResponse<Donation>>('/claims/mine', {
+        params: { limit: 20, nextToken: claimsNextToken },
+      });
+      setClaims((prev) => [...prev, ...data.items]);
+      setClaimsNextToken(data.nextToken);
+    } catch (err) {
+      setLoadMoreError(getApiErrorMessage(err, 'Could not load more claims.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     api
@@ -170,7 +216,8 @@ export function NgoPage() {
               description="Try clearing filters or check back shortly as donors post festive & night meals."
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <>
+              <div className="grid gap-4 md:grid-cols-2">
               {donations.map((d) => (
                 <DonationCard
                   key={d.donationId}
@@ -208,7 +255,14 @@ export function NgoPage() {
                   }
                 />
               ))}
-            </div>
+              </div>
+              <LoadMoreButton
+                hasMore={Boolean(mktNextToken)}
+                loading={loadingMore}
+                error={loadMoreError}
+                onLoadMore={() => void loadMoreMarketplace()}
+              />
+            </>
           )}
         </>
       ) : loading ? (
@@ -219,7 +273,8 @@ export function NgoPage() {
           description="Donations you claim from the marketplace will appear here with live delivery tracking."
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
           {claims.map((d) => (
             <DonationCard
               key={d.donationId}
@@ -247,8 +302,15 @@ export function NgoPage() {
                 )
               }
             />
-          ))}
-        </div>
+            ))}
+          </div>
+          <LoadMoreButton
+            hasMore={Boolean(claimsNextToken)}
+            loading={loadingMore}
+            error={loadMoreError}
+            onLoadMore={() => void loadMoreClaims()}
+          />
+        </>
       )}
     </Layout>
   );

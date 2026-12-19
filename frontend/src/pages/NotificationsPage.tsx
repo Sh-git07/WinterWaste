@@ -3,10 +3,14 @@ import { AlertCircle, Bell, CheckCheck, Clock } from 'lucide-react';
 import { api, getApiErrorMessage } from '../api/client';
 import { Layout } from '../components/Layout';
 import { EmptyState } from '../components/EmptyState';
-import type { NotificationRecord } from '../types';
+import { LoadMoreButton } from '../components/LoadMoreButton';
+import type { NotificationRecord, PaginatedResponse } from '../types';
 
 export function NotificationsPage() {
   const [items, setItems] = useState<NotificationRecord[]>([]);
+  const [nextToken, setNextToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -14,11 +18,14 @@ export function NotificationsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
-      const { data } = await api.get<{ notifications: NotificationRecord[]; unreadCount: number }>(
-        '/notifications'
+      const { data } = await api.get<PaginatedResponse<NotificationRecord> & { unreadCount: number }>(
+        '/notifications',
+        { params: { limit: 20 } }
       );
-      setItems(data.notifications);
+      setItems(data.items);
+      setNextToken(data.nextToken);
       setUnreadCount(data.unreadCount);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load notifications.'));
@@ -26,6 +33,25 @@ export function NotificationsPage() {
       setLoading(false);
     }
   }, []);
+
+  async function loadMore() {
+    if (!nextToken) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const { data } = await api.get<PaginatedResponse<NotificationRecord> & { unreadCount: number }>(
+        '/notifications',
+        { params: { limit: 20, nextToken } }
+      );
+      setItems((prev) => [...prev, ...data.items]);
+      setNextToken(data.nextToken);
+      setUnreadCount((c) => c + data.unreadCount);
+    } catch (err) {
+      setLoadMoreError(getApiErrorMessage(err, 'Could not load more alerts.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -93,7 +119,8 @@ export function NotificationsPage() {
           description="Claims, volunteer pickups, deliveries, confirmations, and approaching deadlines will appear here."
         />
       ) : (
-        <ul className="space-y-3">
+        <>
+          <ul className="space-y-3">
           {items.map((n) => (
             <li
               key={n.notifId}
@@ -139,7 +166,14 @@ export function NotificationsPage() {
               )}
             </li>
           ))}
-        </ul>
+          </ul>
+          <LoadMoreButton
+            hasMore={Boolean(nextToken)}
+            loading={loadingMore}
+            error={loadMoreError}
+            onLoadMore={() => void loadMore()}
+          />
+        </>
       )}
     </Layout>
   );

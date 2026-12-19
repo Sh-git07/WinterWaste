@@ -63,6 +63,7 @@ export interface Donation {
   claimedByNgoName?: string;
   volunteerId?: string;
   volunteerName?: string;
+  hasImage?: boolean;
   imageData?: string;
   isDemoSeed?: boolean;
   createdAt: string;
@@ -75,6 +76,11 @@ export interface Donation {
     why: string;
     nightShelterBoost: boolean;
   };
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  nextToken: string | null;
 }
 
 export interface NgoMatch {

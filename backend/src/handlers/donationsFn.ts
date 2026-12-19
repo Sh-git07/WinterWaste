@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
-import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { getDocClient } from '../lib/db';
 import { TABLE_NAME } from '../lib/config';
 import { HttpError, json, parseJsonBody, requireAuth, requireRole } from '../lib/http';
+import { decodeAndValidateNextToken, encodeNextToken, parsePageLimit } from '../lib/pagination';
 import { Router } from '../lib/router';
 import { findLocalityByArea, findLocalityById } from '../domain/localities';
 import { FOOD_SAFETY_DISCLAIMER, validateSafetyWindow } from '../domain/safety';
@@ -11,7 +12,7 @@ import { rankNgosForDonation, scoreNgoMatch, type NgoCandidate } from '../domain
 import { createDonationSchema } from '../domain/schemas';
 import { storageAdapter } from '../services/storage';
 import { toDonationView } from '../services/donations';
-import type { ClaimItem, DeliveryItem, DonationMetaItem } from '../domain/types';
+import type { ClaimItem, DeliveryItem, DonationImageItem, DonationMetaItem, DonationView } from '../domain/types';
 
 interface UserProfileSummary {
   userId: string;
@@ -19,6 +20,20 @@ interface UserProfileSummary {
   area: string;
   lat: number;
   lng: number;
+}
+
+function canReadDonation(
+  auth: { sub: string; role: string },
+  meta: DonationMetaItem
+): boolean {
+  return (
+    auth.role === 'admin' ||
+    meta.donorId === auth.sub ||
+    meta.claimedByNgoId === auth.sub ||
+    meta.volunteerId === auth.sub ||
+    (auth.role === 'ngo' && meta.status === 'AVAILABLE') ||
+    (auth.role === 'volunteer' && meta.status === 'CLAIMED')
+  );
 }
 
 const router = new Router();
@@ -59,6 +74,7 @@ router.post('/api/donations', async ({ event }) => {
   const preparedIso = new Date(input.preparedAt).toISOString();
   const deadlineIso = new Date(input.pickupDeadline).toISOString();
 
+  // Never store imageData inline on META so list queries and GSIs stay small.
   const item: DonationMetaItem = {
     PK: `DONATION#${donationId}`,
     SK: 'META',
@@ -84,18 +100,37 @@ router.post('/api/donations', async ({ event }) => {
     lng: locality.lng,
     pickupAddress: input.pickupAddress,
     status: 'AVAILABLE',
-    imageData: storedImage,
+    hasImage: Boolean(storedImage),
     createdAt: nowIso,
     updatedAt: nowIso,
   };
 
-  await ddb.send(
-    new PutCommand({
-      TableName: TABLE_NAME,
-      Item: item,
-      ConditionExpression: 'attribute_not_exists(PK)',
-    })
-  );
+  if (storedImage) {
+    const imageItem: DonationImageItem = {
+      PK: `DONATION#${donationId}`,
+      SK: 'IMAGE',
+      donationId,
+      imageData: storedImage,
+      contentType: 'image/jpeg',
+      createdAt: nowIso,
+    };
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          { Put: { TableName: TABLE_NAME, Item: item, ConditionExpression: 'attribute_not_exists(PK)' } },
+          { Put: { TableName: TABLE_NAME, Item: imageItem, ConditionExpression: 'attribute_not_exists(PK)' } },
+        ],
+      })
+    );
+  } else {
+    await ddb.send(
+      new PutCommand({
+        TableName: TABLE_NAME,
+        Item: item,
+        ConditionExpression: 'attribute_not_exists(PK)',
+      })
+    );
+  }
 
   return json(201, {
     donation: toDonationView(item, now),
@@ -109,7 +144,12 @@ router.get('/api/donations/marketplace', async ({ event, query }) => {
   const now = new Date();
   const nowIso = now.toISOString();
 
-  // If caller is an NGO, load their profile once to attach match score + plain-language "why".
+  const limit = parsePageLimit(query.limit);
+  let exclusiveStartKey = decodeAndValidateNextToken(query.nextToken, {
+    GSI1PK: 'MKT#AVAILABLE',
+  });
+
+  // Load caller NGO profile once to attach match score + plain-language "why".
   let callerNgo: NgoCandidate | null = null;
   if (auth.role === 'ngo') {
     const profRes = await ddb.send(
@@ -132,90 +172,203 @@ router.get('/api/donations/marketplace', async ({ event, query }) => {
     }
   }
 
-  // GSI1PK = MKT#AVAILABLE, GSI1SK = pickupDeadline (soonest-first), excluding already expired deadlines.
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :pk AND GSI1SK > :now',
-      ExpressionAttributeValues: {
-        ':pk': 'MKT#AVAILABLE',
-        ':now': nowIso,
-      },
-      ScanIndexForward: true,
-    })
-  );
-
-  const items = ((res.Items ?? []) as DonationMetaItem[])
-    .filter((item) => item.status === 'AVAILABLE')
-    .map((item) => {
-      const view = toDonationView(item, now);
-      if (!callerNgo) return view;
-      const match = scoreNgoMatch(
-        {
-          lat: item.lat,
-          lng: item.lng,
-          foodType: item.foodType,
-          quantityPackets: item.quantityPackets,
-          dietaryTags: item.dietaryTags,
-        },
-        callerNgo
-      );
-      return {
-        ...view,
-        match: {
-          score: match.score,
-          distanceKm: match.distanceKm,
-          why: match.why,
-          nightShelterBoost: match.breakdown.nightShelter > 0,
-        },
-      };
-    })
-    .filter((view) => view.effectiveStatus === 'AVAILABLE');
-
   const foodTypeFilter = query.foodType?.trim();
   const dietaryFilter = query.dietaryTag?.trim();
   const areaFilter = query.area?.trim().toLowerCase();
   const urgencyFilter = query.urgency?.trim().toUpperCase();
   const sourceFilter = query.source?.trim();
 
-  const filtered = items.filter((d) => {
-    if (foodTypeFilter && d.foodType !== foodTypeFilter) return false;
-    if (dietaryFilter && !d.dietaryTags.includes(dietaryFilter as DonationMetaItem['dietaryTags'][number])) return false;
-    if (areaFilter && !d.area.toLowerCase().includes(areaFilter) && d.localityId !== areaFilter) return false;
-    if (urgencyFilter && d.urgency.level !== urgencyFilter) return false;
-    if (sourceFilter && d.source !== sourceFilter) return false;
-    return true;
-  });
+  const collected: (DonationView & {
+    match?: { score: number; distanceKm: number; why: string; nightShelterBoost: boolean };
+  })[] = [];
+  let lastKey: Record<string, unknown> | undefined;
+
+  // Loop internally so a 1 MB DynamoDB page boundary or post-filter never drops results.
+  do {
+    const remaining = limit - collected.length;
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI1',
+        KeyConditionExpression: 'GSI1PK = :pk AND GSI1SK > :now',
+        ExpressionAttributeValues: {
+          ':pk': 'MKT#AVAILABLE',
+          ':now': nowIso,
+        },
+        ScanIndexForward: true,
+        Limit: Math.max(remaining, 1),
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+
+    const pageItems = (res.Items ?? []) as DonationMetaItem[];
+    let pageLastEvaluated: Record<string, unknown> | undefined = res.LastEvaluatedKey;
+
+    for (let i = 0; i < pageItems.length; i++) {
+      const item = pageItems[i];
+      if (item.status !== 'AVAILABLE') continue;
+      const view = toDonationView(item, now); // imageData always stripped on lists
+      if (view.effectiveStatus !== 'AVAILABLE') continue;
+
+      if (foodTypeFilter && view.foodType !== foodTypeFilter) continue;
+      if (dietaryFilter && !view.dietaryTags.includes(dietaryFilter as DonationMetaItem['dietaryTags'][number])) continue;
+      if (areaFilter && !view.area.toLowerCase().includes(areaFilter) && view.localityId !== areaFilter) continue;
+      if (urgencyFilter && view.urgency.level !== urgencyFilter) continue;
+      if (sourceFilter && view.source !== sourceFilter) continue;
+
+      if (callerNgo) {
+        const match = scoreNgoMatch(
+          {
+            lat: item.lat,
+            lng: item.lng,
+            foodType: item.foodType,
+            quantityPackets: item.quantityPackets,
+            dietaryTags: item.dietaryTags,
+          },
+          callerNgo
+        );
+        collected.push({
+          ...view,
+          match: {
+            score: match.score,
+            distanceKm: match.distanceKm,
+            why: match.why,
+            nightShelterBoost: match.breakdown.nightShelter > 0,
+          },
+        });
+      } else {
+        collected.push(view);
+      }
+
+      if (collected.length >= limit) {
+        if (i < pageItems.length - 1 || res.LastEvaluatedKey) {
+          pageLastEvaluated = {
+            PK: item.PK,
+            SK: item.SK,
+            GSI1PK: item.GSI1PK ?? 'MKT#AVAILABLE',
+            GSI1SK: item.GSI1SK ?? item.pickupDeadline,
+          };
+        } else {
+          pageLastEvaluated = undefined;
+        }
+        break;
+      }
+    }
+
+    lastKey = pageLastEvaluated;
+    exclusiveStartKey = lastKey as Record<string, string> | undefined;
+  } while (collected.length < limit && exclusiveStartKey);
 
   return json(200, {
-    donations: filtered,
+    items: collected,
+    nextToken: encodeNextToken(lastKey),
     disclaimer: FOOD_SAFETY_DISCLAIMER,
   });
 });
 
-router.get('/api/donations/mine', async ({ event }) => {
+router.get('/api/donations/mine', async ({ event, query }) => {
   const auth = requireRole(event, ['donor']);
   const ddb = getDocClient();
   const now = new Date();
 
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression: 'GSI2PK = :pk',
-      ExpressionAttributeValues: {
-        ':pk': `OWNER#${auth.sub}`,
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const limit = parsePageLimit(query.limit);
+  const expectedPk = `OWNER#${auth.sub}`;
+  let exclusiveStartKey = decodeAndValidateNextToken(query.nextToken, {
+    GSI2PK: expectedPk,
+  });
 
-  const donations = ((res.Items ?? []) as DonationMetaItem[])
-    .filter((item) => item.SK === 'META')
-    .map((item) => toDonationView(item, now));
+  const collected: DonationView[] = [];
+  let lastKey: Record<string, unknown> | undefined;
 
-  return json(200, { donations });
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI2',
+        KeyConditionExpression: 'GSI2PK = :pk',
+        ExpressionAttributeValues: {
+          ':pk': expectedPk,
+        },
+        ScanIndexForward: false,
+        Limit: Math.max(limit - collected.length, 1),
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+
+    const pageItems = (res.Items ?? []) as DonationMetaItem[];
+    let pageLastEvaluated: Record<string, unknown> | undefined = res.LastEvaluatedKey;
+
+    for (let i = 0; i < pageItems.length; i++) {
+      const item = pageItems[i];
+      if (item.SK !== 'META') continue;
+      collected.push(toDonationView(item, now)); // imageData stripped
+      if (collected.length >= limit) {
+        if (i < pageItems.length - 1 || res.LastEvaluatedKey) {
+          pageLastEvaluated = {
+            PK: item.PK,
+            SK: item.SK,
+            GSI2PK: item.GSI2PK,
+            GSI2SK: item.GSI2SK,
+          };
+        } else {
+          pageLastEvaluated = undefined;
+        }
+        break;
+      }
+    }
+
+    lastKey = pageLastEvaluated;
+    exclusiveStartKey = lastKey as Record<string, string> | undefined;
+  } while (collected.length < limit && exclusiveStartKey);
+
+  return json(200, {
+    items: collected,
+    nextToken: encodeNextToken(lastKey),
+  });
+});
+
+router.get('/api/donations/:id/image', async ({ event, params }) => {
+  const auth = requireAuth(event);
+  const donationId = params.id;
+  if (!donationId) {
+    throw new HttpError(400, 'Donation ID is required.', 'INVALID_ID');
+  }
+
+  const ddb = getDocClient();
+  const [metaRes, imageRes] = await Promise.all([
+    ddb.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+      })
+    ),
+    ddb.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `DONATION#${donationId}`, SK: 'IMAGE' },
+      })
+    ),
+  ]);
+
+  const meta = metaRes.Item as DonationMetaItem | undefined;
+  if (!meta) {
+    throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+  }
+  if (!canReadDonation(auth, meta)) {
+    throw new HttpError(403, 'You are not authorized to view this donation image.', 'FORBIDDEN');
+  }
+
+  const imageItem = imageRes.Item as DonationImageItem | undefined;
+  const resolved = imageItem?.imageData ?? meta.imageData;
+  if (!resolved) {
+    throw new HttpError(404, 'Donation has no image.', 'IMAGE_NOT_FOUND');
+  }
+
+  return json(200, {
+    donationId,
+    imageData: resolved,
+    contentType: imageItem?.contentType ?? 'image/jpeg',
+  });
 });
 
 router.get('/api/donations/:id', async ({ event, params }) => {
@@ -243,22 +396,19 @@ router.get('/api/donations/:id', async ({ event, params }) => {
   if (!meta) {
     throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
   }
-  const canRead =
-    auth.role === 'admin' ||
-    meta.donorId === auth.sub ||
-    meta.claimedByNgoId === auth.sub ||
-    meta.volunteerId === auth.sub ||
-    (auth.role === 'ngo' && meta.status === 'AVAILABLE') ||
-    (auth.role === 'volunteer' && meta.status === 'CLAIMED');
-  if (!canRead) {
+  if (!canReadDonation(auth, meta)) {
     throw new HttpError(403, 'You are not authorized to view this donation.', 'FORBIDDEN');
   }
 
   const claim = (items.find((i) => i.SK === 'CLAIM') as ClaimItem | undefined) ?? null;
   const delivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
+  const imageItem = items.find((i) => i.SK === 'IMAGE') as DonationImageItem | undefined;
 
   return json(200, {
-    donation: toDonationView(meta, now, claim, delivery),
+    donation: toDonationView(meta, now, claim, delivery, {
+      includeImage: true,
+      imageData: imageItem?.imageData,
+    }),
     disclaimer: FOOD_SAFETY_DISCLAIMER,
   });
 });
