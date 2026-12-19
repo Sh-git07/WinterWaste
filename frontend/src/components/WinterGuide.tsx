@@ -1,15 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, HelpCircle, MessageSquare, Send, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { computeJourneyStep, type GuideRole, type JourneyInputData, type JourneyStepResult } from '../guide/journeys';
 import { getFaqList, searchFaq } from '../guide/faqSearch';
+import {
+  createInitialGuideState,
+  guideUiReducer,
+  INTRO_DISMISSED_KEY,
+  isAuthRoute,
+  shouldShowIntroBubble,
+} from '../guide/guideState';
 import type { Donation, PaginatedResponse } from '../types';
 
-const OPEN_STORAGE_KEY = 'winterwaste_guide_open';
-const INTRO_DISMISSED_KEY = 'winterwaste_guide_intro_dismissed';
 export const OPEN_FEEDBACK_EVENT = 'winterwaste:open-feedback';
 
 interface ChatMessage {
@@ -24,10 +29,12 @@ export function WinterGuide() {
   const { user } = useAuth();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [open, setOpen] = useState<boolean>(() => localStorage.getItem(OPEN_STORAGE_KEY) === 'true');
-  const [introDismissed, setIntroDismissed] = useState<boolean>(
-    () => localStorage.getItem(INTRO_DISMISSED_KEY) === 'true'
+  const [ui, dispatch] = useReducer(
+    guideUiReducer,
+    undefined,
+    () => createInitialGuideState(localStorage.getItem(INTRO_DISMISSED_KEY) === 'true')
   );
   const [journey, setJourney] = useState<JourneyStepResult>(() =>
     computeJourneyStep(user ? (user.role as GuideRole) : 'visitor', {})
@@ -35,9 +42,58 @@ export function WinterGuide() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
+  const prevUserRef = useRef(user);
+  const prevPathRef = useRef(location.pathname);
+
+  const closePanel = useCallback((returnFocus: boolean, fromAction = false) => {
+    dispatch({ type: 'CLOSE', fromAction });
+    if (returnFocus) {
+      window.requestAnimationFrame(() => launcherRef.current?.focus());
+    }
+  }, []);
+
+  // Close automatically on every route change
   useEffect(() => {
-    localStorage.setItem(OPEN_STORAGE_KEY, String(open));
-  }, [open]);
+    if (prevPathRef.current !== location.pathname) {
+      prevPathRef.current = location.pathname;
+      dispatch({ type: 'ROUTE_CHANGE', pathname: location.pathname });
+    }
+  }, [location.pathname]);
+
+  // Close when the user logs out
+  useEffect(() => {
+    if (prevUserRef.current && !user) {
+      dispatch({ type: 'LOGOUT' });
+    }
+    prevUserRef.current = user;
+  }, [user]);
+
+  // Close on Escape and return focus to launcher
+  useEffect(() => {
+    if (!ui.open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePanel(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ui.open, closePanel]);
+
+  // Close on tap/click outside the panel (mobile & desktop)
+  useEffect(() => {
+    if (!ui.open) return;
+    const onOutside = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        closePanel(true);
+      }
+    };
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
+  }, [ui.open, closePanel]);
 
   // Compute live journey step from existing API data whenever panel opens or user changes
   useEffect(() => {
@@ -50,7 +106,7 @@ export function WinterGuide() {
       return;
     }
 
-    if (!open) {
+    if (!ui.open) {
       setJourney(computeJourneyStep(role, { hasArea: Boolean(user.area) }));
       return;
     }
@@ -95,7 +151,7 @@ export function WinterGuide() {
     };
 
     void loadProgress();
-  }, [user, open]);
+  }, [user, ui.open]);
 
   const faqList = getFaqList(i18n.language);
   const quickChips = faqList.slice(0, 4);
@@ -136,17 +192,31 @@ export function WinterGuide() {
 
   function dismissIntro() {
     localStorage.setItem(INTRO_DISMISSED_KEY, 'true');
-    setIntroDismissed(true);
+    dispatch({ type: 'DISMISS_INTRO' });
   }
 
   function openFeedback() {
     window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT));
   }
 
+  function handleNextBestAction() {
+    const target = journey.actionPath;
+    if (target !== location.pathname) {
+      navigate(target);
+    }
+    closePanel(true, true);
+  }
+
+  const showIntro = shouldShowIntroBubble(ui, location.pathname);
+  const panelOpen = ui.open && !isAuthRoute(location.pathname);
+
   return (
-    <div className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
-      {/* Dismissible first-visit intro bubble */}
-      {!open && !introDismissed && (
+    <div
+      ref={containerRef}
+      className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6"
+    >
+      {/* First-visit intro bubble: landing page only, permanently dismissed once closed */}
+      {showIntro && (
         <div className="flex max-w-xs items-center gap-2 rounded-2xl border border-[#D8CCB8] bg-white px-3.5 py-2.5 text-xs text-[#1A261F] shadow-md">
           <span>{t('guide.introBubble')}</span>
           <button
@@ -161,7 +231,7 @@ export function WinterGuide() {
       )}
 
       {/* Expanded panel */}
-      {open && (
+      {panelOpen && (
         <section
           role="dialog"
           aria-label={t('guide.panelTitle')}
@@ -174,7 +244,7 @@ export function WinterGuide() {
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => closePanel(true)}
               aria-label={t('common.close')}
               className="rounded-xl p-1.5 text-[#CBE0D5] hover:bg-white/10 hover:text-white"
             >
@@ -191,7 +261,7 @@ export function WinterGuide() {
             <p className="mt-0.5 text-xs text-[#4C5952]">{t(journey.descKey)}</p>
             <button
               type="button"
-              onClick={() => navigate(journey.actionPath)}
+              onClick={handleNextBestAction}
               className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-3 py-1.5 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F]"
             >
               {t(journey.actionLabelKey)}
@@ -287,16 +357,26 @@ export function WinterGuide() {
 
       {/* Floating toggle button */}
       <button
+        ref={launcherRef}
         type="button"
         onClick={() => {
-          setOpen((v) => !v);
-          dismissIntro();
+          localStorage.setItem(INTRO_DISMISSED_KEY, 'true');
+          dispatch({ type: 'TOGGLE' });
         }}
-        aria-expanded={open}
-        className="inline-flex items-center gap-2 rounded-full bg-[#1B4332] px-4 py-3 text-xs font-semibold text-[#FAF6EF] shadow-lg transition hover:bg-[#2D6A4F]"
+        aria-expanded={panelOpen}
+        className="relative inline-flex items-center gap-2 rounded-full bg-[#1B4332] px-4 py-3 text-xs font-semibold text-[#FAF6EF] shadow-lg transition hover:bg-[#2D6A4F]"
       >
         <HelpCircle className="h-4 w-4" />
         <span>{t('guide.buttonLabel')}</span>
+        {ui.showPulseDot && !panelOpen && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-0.5 -top-0.5 flex h-3 w-3"
+          >
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#C97A2B] opacity-75" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-[#C97A2B]" />
+          </span>
+        )}
       </button>
     </div>
   );
