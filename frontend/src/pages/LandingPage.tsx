@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { LanguageToggle } from '../components/LanguageToggle';
+import { InstallAppButton } from '../components/InstallAppButton';
 
 export function LandingPage() {
   const { user } = useAuth();
@@ -49,6 +50,7 @@ export function LandingPage() {
         </div>
 
         <nav className="flex items-center gap-2 sm:gap-3">
+          <InstallAppButton compact />
           <LanguageToggle compact />
           <Link
             to="/impact"

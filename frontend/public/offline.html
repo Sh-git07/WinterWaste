@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — WinterWaste</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #faf6ef;
+        color: #1a261f;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 1.5rem;
+      }
+      .card {
+        max-width: 26rem;
+        background: #fff;
+        border: 1px solid #e5dac8;
+        border-radius: 1.5rem;
+        padding: 2rem;
+        text-align: center;
+      }
+      h1 {
+        color: #1b4332;
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+      }
+      p {
+        color: #5a6760;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        margin: 0 0 1rem;
+      }
+      button {
+        background: #1b4332;
+        color: #faf6ef;
+        border: none;
+        border-radius: 0.75rem;
+        padding: 0.75rem 1.25rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>You are offline · आप ऑफ़लाइन हैं</h1>
+      <p>
+        Live donations, claims, and pickup codes need an internet connection. Please reconnect to continue.
+      </p>
+      <p>
+        लाइव डोनेशन, क्लेम और पिकअप कोड के लिए इंटरनेट ज़रूरी है। कृपया दोबारा जुड़ें।
+      </p>
+      <button onclick="window.location.reload()">Retry · फिर कोशिश करें</button>
+    </div>
+  </body>
+</html>

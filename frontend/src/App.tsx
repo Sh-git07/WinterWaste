@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { OfflineBanner } from './components/OfflineBanner';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -64,6 +65,7 @@ function ProtectedRoute({
 export function App() {
   return (
     <AuthProvider>
+      <OfflineBanner />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />

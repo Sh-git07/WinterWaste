@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { LanguageToggle } from './LanguageToggle';
+import { InstallAppButton } from './InstallAppButton';
 import { NotificationBell } from './NotificationBell';
 
 export function Layout({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
@@ -114,6 +115,7 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
             {subtitle && <p className="truncate text-xs text-[#5A6760]">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
+            <InstallAppButton compact />
             <LanguageToggle compact />
             <NotificationBell />
             {user && (

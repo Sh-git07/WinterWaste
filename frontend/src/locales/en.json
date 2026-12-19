@@ -356,5 +356,9 @@
     "INVALID_PICKUP_CODE": "Incorrect pickup code. {{remaining}} attempt(s) left.",
     "PICKUP_CODE_LOCKED": "Too many wrong attempts. Locked for 5 minutes.",
     "PICKUP_CODE_CONSUMED": "This pickup code has already been used."
+  },
+  "pwa": {
+    "offlineBanner": "You are offline — live donations, claims, and pickup codes require internet.",
+    "installApp": "Install app"
   }
 }
