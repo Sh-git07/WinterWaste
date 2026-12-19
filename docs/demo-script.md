@@ -7,21 +7,21 @@
 
 ## Walkthrough (3 minutes)
 
-1. **0:00 – Landing page (`/`)**
-   - Point out the winter/festive theme (weddings, hotel buffets, Christmas/New Year surplus → night shelters), honest live counters from `STATS#GLOBAL` (`includes sample data`), and the 2-hour hot-meal safety window.
+1. **0:00 – Landing page & Language Toggle (`/`)**
+   - Toggle `EN | हिन्दी` in the header to show natural Hindi + bundled `Noto Sans Devanagari` fonts, honest live counters (`STATS#GLOBAL`), and the 2-hour hot-meal safety window.
+   - Open the **Winter Guide** floating assistant (rule-based) to show the role-aware next step.
 2. **0:30 – Donor creates a hot meal (`/donor`, sign in as `donor.royal@winterwaste.local`)**
    - Try setting a 4-hour deadline for a `hot_meal` → backend rejects it (`400`) with the deterministic 2h safety-window error.
-   - Submit a valid 90-minute `hot_meal` (e.g., 40 packets dal makhani & roti, `hot_box`, allergen `dairy`, optional photo auto-compressed to ≤150 KB).
-   - Click **Best NGO matches** → show **Aashray Rain Basera (Night Shelter)** ranked #1 with `+night shelter priority for hot meal` and plain-language `why`.
+   - Submit a valid 90-minute `hot_meal` (e.g., 40 packets dal makhani & roti, `hot_box`, allergen `dairy`, optional photo auto-compressed to ≤150 KB into `DONATION#<id>/IMAGE`).
+   - Click **Best NGO matches** → show **Aashray Rain Basera (Night Shelter)** ranked #1 with `+night shelter priority for hot meal`.
 3. **1:15 – NGO claims atomically (`/ngo`, sign in as `ngo.aashray@winterwaste.local`)**
    - Filter by `Hot Meals` — show soonest-first ordering, live countdown badge, match score, and food-safety guidance disclaimer.
-   - Click **Claim donation** (behind the scenes: DynamoDB `TransactWriteItems` guards `status = AVAILABLE AND pickupDeadline > now`; mention that `npm run smoke` verifies two concurrent NGOs yield `200` and `409`).
-4. **1:50 – Volunteer delivers (`/volunteer`, sign in as `vol.aarav@winterwaste.local`)**
-   - Accept pickup under **Open Pickups**.
-   - Under **My Tasks**, note that food details are read-only; click **Mark collected**, then **Mark delivered**, showing the live `DeliveryTimeline`.
-5. **2:20 – NGO confirms & Impact updates (`/ngo` → `/impact`)**
-   - Back as NGO under **My Claims**, click **Confirm receipt**.
-   - Open `/notifications` (bell badge) to show DynamoDB-backed in-app alerts.
-   - Open `/impact` to show atomic counter increment (+40 packets, +1 completed) with zero table scans.
-6. **2:45 – Wrap up (terminal)**
-   - Briefly show `npm run expire` invoking `ExpiryFunction` via `sam local invoke` and mention `docs/aws-migration.md` for honest Cognito/S3/SNS cloud swap paths.
+   - Click **Claim donation** (`TransactWriteItems` guarantees one winner; `npm run smoke` verifies concurrent `200`/`409`).
+4. **1:50 – Volunteer pickup with 4-digit handoff code (`/volunteer` ↔ `/donor`)**
+   - Volunteer (`vol.aarav@winterwaste.local`) accepts pickup under **Open Pickups**.
+   - Donor sees the large **4-digit Pickup Code** card; volunteer/NGO never receive it in API responses.
+   - Volunteer enters the 4-digit code to mark **Collected** (3 wrong tries lock for 5 min), then marks **Delivered**.
+5. **2:20 – NGO confirms, Notifications & Impact (`/ngo` → `/impact`)**
+   - NGO confirms receipt under **My Claims**; show bilingual notifications (`/notifications`) and `/impact` atomic counter increment.
+6. **2:45 – Wrap up (terminal & Feedback)**
+   - Mention PWA installability + offline banner, **Give feedback** modal (`/admin/feedback` for admin + `npm run export-pilot`), and `npm run expire` via `sam local invoke`.

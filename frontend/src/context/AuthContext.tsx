@@ -27,6 +27,7 @@ export interface RegisterPayload {
   nightShelter?: boolean;
   capacityPerDay?: number;
   dietPrefs?: string[];
+  inviteCode?: string;
 }
 
 interface AuthContextValue {

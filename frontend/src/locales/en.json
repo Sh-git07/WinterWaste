@@ -39,7 +39,9 @@
     "tasks": "Tasks",
     "impact": "Impact",
     "alerts": "Alerts",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "giveFeedback": "Give feedback",
+    "feedbackAdmin": "Feedback"
   },
   "roles": {
     "donor": "Donor",
@@ -160,7 +162,9 @@
     "alreadyRegistered": "Already registered?",
     "localitiesLoadError": "Could not load Kanpur/Lucknow localities from the local API.",
     "loginFailed": "Unable to sign in.",
-    "registerFailed": "Registration failed."
+    "registerFailed": "Registration failed.",
+    "inviteCodeLabel": "Pilot invite code",
+    "inviteCodePlaceholder": "Enter invite code from coordinator"
   },
   "donor": {
     "pageTitle": "Donor Dashboard",
@@ -355,7 +359,27 @@
     "INVALID_NEXT_TOKEN": "Invalid pagination cursor. Please refresh the list.",
     "INVALID_PICKUP_CODE": "Incorrect pickup code. {{remaining}} attempt(s) left.",
     "PICKUP_CODE_LOCKED": "Too many wrong attempts. Locked for 5 minutes.",
-    "PICKUP_CODE_CONSUMED": "This pickup code has already been used."
+    "PICKUP_CODE_CONSUMED": "This pickup code has already been used.",
+    "INVALID_INVITE_CODE": "Valid pilot invite code is required to register.",
+    "RATE_LIMITED": "Too many requests. Please wait {{retryAfter}}s and try again."
+  },
+  "feedback": {
+    "title": "Give feedback",
+    "subtitle": "Help us improve WinterWaste during the pilot (max 500 chars).",
+    "ratingLabel": "Rating (1–5)",
+    "commentLabel": "Your comment",
+    "commentPlaceholder": "What worked well or felt confusing?",
+    "submit": "Submit feedback",
+    "submitting": "Sending...",
+    "thanks": "Thank you! Your feedback has been saved.",
+    "submitErr": "Could not send feedback.",
+    "adminTitle": "Pilot Feedback (Admin)",
+    "adminSubtitle": "Read-only tester feedback stored in FEEDBACK#<id>",
+    "allRatings": "All ratings",
+    "allRoles": "All roles",
+    "emptyTitle": "No feedback yet",
+    "emptyDesc": "Tester ratings and comments will appear here.",
+    "loadErr": "Could not load feedback."
   },
   "pwa": {
     "offlineBanner": "You are offline — live donations, claims, and pickup codes require internet.",

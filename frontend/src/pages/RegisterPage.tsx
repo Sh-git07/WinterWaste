@@ -28,6 +28,8 @@ export function RegisterPage() {
   const [nightShelter, setNightShelter] = useState(false);
   const [capacityPerDay, setCapacityPerDay] = useState(120);
   const [dietPrefs, setDietPrefs] = useState<string[]>(['veg']);
+  const [inviteRequired, setInviteRequired] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -41,6 +43,10 @@ export function RegisterPage() {
       .catch(() => {
         setError(t('auth.localitiesLoadError'));
       });
+    api
+      .get<{ inviteRequired?: boolean }>('/config')
+      .then(({ data }) => setInviteRequired(Boolean(data.inviteRequired)))
+      .catch(() => {});
   }, [t]);
 
   function toggleDiet(val: string) {
@@ -61,6 +67,7 @@ export function RegisterPage() {
         nightShelter: role === 'ngo' ? nightShelter : undefined,
         capacityPerDay: role === 'ngo' ? Number(capacityPerDay) : undefined,
         dietPrefs: role === 'ngo' ? dietPrefs : undefined,
+        inviteCode: inviteRequired ? inviteCode.trim() : undefined,
       });
       navigate(`/${user.role}`, { replace: true });
     } catch (err) {
@@ -181,6 +188,23 @@ export function RegisterPage() {
               className="w-full rounded-xl border border-[#D8CCB8] bg-[#FAF6EF]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#1B4332]"
             />
           </div>
+
+          {inviteRequired && (
+            <div>
+              <label htmlFor="reg-invite" className="mb-1.5 block text-sm font-medium text-[#1A261F]">
+                {t('auth.inviteCodeLabel')}
+              </label>
+              <input
+                id="reg-invite"
+                type="text"
+                required
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder={t('auth.inviteCodePlaceholder')}
+                className="w-full rounded-xl border border-[#D8CCB8] bg-[#FAF6EF]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#1B4332]"
+              />
+            </div>
+          )}
 
           {role === 'ngo' && (
             <div className="space-y-3 rounded-2xl border border-[#E5DAC8] bg-[#FAF6EF]/70 p-4">

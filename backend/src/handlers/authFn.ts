@@ -2,12 +2,19 @@ import crypto from 'node:crypto';
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { getDocClient } from '../lib/db';
-import { TABLE_NAME } from '../lib/config';
+import { TABLE_NAME, getPilotInviteCode } from '../lib/config';
 import { authProvider, type UserRole } from '../lib/auth';
-import { HttpError, json, parseJsonBody, requireAuth } from '../lib/http';
+import { HttpError, json, parseJsonBody, rateLimitedResponse, requireAuth } from '../lib/http';
 import { Router } from '../lib/router';
 import { findLocalityById } from '../domain/localities';
 import { loginSchema, registerSchema } from '../domain/schemas';
+import {
+  checkRateLimit,
+  createDynamoRateLimitStore,
+  extractClientIp,
+  REGISTER_LIMIT_PER_HOUR,
+  REGISTER_WINDOW_SECONDS,
+} from '../services/rateLimit';
 
 interface UserProfileItem {
   PK: string;
@@ -46,12 +53,28 @@ const router = new Router();
 
 router.post('/api/auth/register', async ({ event }) => {
   const input = parseJsonBody(event, registerSchema);
+  const requiredInvite = getPilotInviteCode();
+  if (requiredInvite && input.inviteCode !== requiredInvite) {
+    throw new HttpError(403, 'Valid pilot invite code is required to register.', 'INVALID_INVITE_CODE');
+  }
+
+  const ddb = getDocClient();
+  const clientIp = extractClientIp(event);
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'REG',
+    identifier: clientIp,
+    maxRequests: REGISTER_LIMIT_PER_HOUR,
+    windowSeconds: REGISTER_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) {
+    return rateLimitedResponse(rl.retryAfterSeconds);
+  }
+
   const locality = findLocalityById(input.localityId);
   if (!locality) {
     throw new HttpError(400, 'Please select a valid locality from the Kanpur/Lucknow list.', 'INVALID_LOCALITY');
   }
 
-  const ddb = getDocClient();
   const userId = crypto.randomUUID();
   const now = new Date().toISOString();
   const passwordHash = authProvider.hashPassword(input.password);

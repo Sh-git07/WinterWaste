@@ -16,14 +16,31 @@ export class HttpError extends Error {
   }
 }
 
-export function json(statusCode: number, body: unknown): APIGatewayProxyStructuredResultV2 {
+export function json(
+  statusCode: number,
+  body: unknown,
+  extraHeaders?: Record<string, string>
+): APIGatewayProxyStructuredResultV2 {
   return {
     statusCode,
     headers: {
       'content-type': 'application/json; charset=utf-8',
+      ...(extraHeaders ?? {}),
     },
     body: JSON.stringify(body),
   };
+}
+
+export function rateLimitedResponse(retryAfterSeconds: number): APIGatewayProxyStructuredResultV2 {
+  return json(
+    429,
+    {
+      error: 'Too many requests. Please slow down and try again shortly.',
+      code: 'RATE_LIMITED',
+      retryAfter: retryAfterSeconds,
+    },
+    { 'Retry-After': String(retryAfterSeconds) }
+  );
 }
 
 export function parseJsonBody<T>(event: APIGatewayProxyEventV2, schema: z.ZodType<T>): T {

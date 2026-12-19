@@ -10,6 +10,7 @@
     "create-table": "tsx scripts/create-table.ts",
     "seed": "tsx scripts/seed.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "export-pilot": "tsx scripts/export-pilot.ts",
     "expire": "sam local invoke ExpiryFunction --env-vars env.json",
     "sam:validate": "sam validate --region ap-south-1",
     "sam:build": "sam build",

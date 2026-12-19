@@ -18,6 +18,10 @@ Parameters:
   AppAwsRegion:
     Type: String
     Default: ap-south-1
+  PilotInviteCode:
+    Type: String
+    Default: ''
+    Description: Optional invite code required for registration during pilot tests
 
 Globals:
   Function:
@@ -32,6 +36,7 @@ Globals:
         DYNAMODB_ENDPOINT: !Ref DynamoDbEndpoint
         JWT_SECRET: !Ref JwtSecret
         APP_AWS_REGION: !Ref AppAwsRegion
+        PILOT_INVITE_CODE: !Ref PilotInviteCode
 
 Resources:
   WinterWasteTable:
@@ -39,6 +44,9 @@ Resources:
     Properties:
       TableName: !Ref TableName
       BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
       AttributeDefinitions:
         - AttributeName: PK
           AttributeType: S
@@ -100,6 +108,7 @@ Resources:
               Action:
                 - dynamodb:GetItem
                 - dynamodb:PutItem
+                - dynamodb:UpdateItem
               Resource: !GetAtt WinterWasteTable.Arn
       Events:
         Register:
@@ -282,10 +291,19 @@ Resources:
             - Effect: Allow
               Action:
                 - dynamodb:GetItem
+                - dynamodb:PutItem
                 - dynamodb:UpdateItem
                 - dynamodb:Query
-              Resource: !GetAtt WinterWasteTable.Arn
+              Resource:
+                - !GetAtt WinterWasteTable.Arn
+                - !Sub '${WinterWasteTable.Arn}/index/GSI1'
       Events:
+        Config:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/config
+            Method: GET
         ImpactStats:
           Type: HttpApi
           Properties:
@@ -316,6 +334,18 @@ Resources:
             ApiId: !Ref WinterWasteHttpApi
             Path: /api/notifications/{id}/read
             Method: POST
+        CreateFeedback:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/feedback
+            Method: POST
+        ListFeedback:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/admin/feedback
+            Method: GET
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

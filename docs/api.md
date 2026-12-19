@@ -7,7 +7,7 @@ Authenticated endpoints require `Authorization: Bearer <jwt>`. Role and user ID 
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Public | Roles allowed: `donor`, `ngo`, `volunteer` (`admin` rejected with `400`). Returns `201 { token, user }` or `409` if email exists. |
+| `POST` | `/api/auth/register` | Public | Roles allowed: `donor`, `ngo`, `volunteer` (`admin` rejected with `400`). Checks `PILOT_INVITE_CODE` if configured (`403 INVALID_INVITE_CODE`). Rate-limited (`10/hr` per client IP → `429`). Returns `201 { token, user }`. |
 | `POST` | `/api/auth/login` | Public | Returns `200 { token, user }` or `401`. |
 | `GET` | `/api/auth/me` | Any | Returns `200 { user }`. |
 
@@ -31,8 +31,8 @@ Authenticated endpoints require `Authorization: Bearer <jwt>`. Role and user ID 
 | `GET` | `/api/claims/mine` | `ngo` | Claimed donations via GSI2. Supports `?limit=&nextToken=`. Returns `{ items, nextToken }` (no `imageData`). |
 | `GET` | `/api/tasks/open` | `volunteer` | `CLAIMED` donations waiting for a volunteer (`GSI1PK = MKT#CLAIMED`). Supports `?limit=&nextToken=`. Returns `{ items, nextToken }` (no `imageData`). |
 | `GET` | `/api/tasks/mine` | `volunteer` | Assigned/completed deliveries via GSI2. Supports `?limit=&nextToken=`. Returns `{ items, nextToken }` (no `imageData`). |
-| `POST` | `/api/donations/:id/accept` | `volunteer` | Atomic `CLAIMED → ASSIGNED`. |
-| `POST` | `/api/donations/:id/collect` | assigned `volunteer` | `ASSIGNED → COLLECTED` (`403` if another volunteer). |
+| `POST` | `/api/donations/:id/accept` | `volunteer` | Atomic `CLAIMED → ASSIGNED`. Generates 4-digit `pickupCode` on `DELIVERY` (never returned to volunteer/NGO). |
+| `POST` | `/api/donations/:id/collect` | assigned `volunteer` | Requires `{ code: "4827" }`. Wrong code → `400` with `remainingAttempts`; 3 wrong attempts lock for 5 min (`423` while locked). Correct code → `COLLECTED`. |
 | `POST` | `/api/donations/:id/deliver` | assigned `volunteer` | `COLLECTED → DELIVERED` (`403` if another volunteer). |
 | `POST` | `/api/donations/:id/confirm` | claiming `ngo` | Atomic `DELIVERED → COMPLETED` + `STATS#GLOBAL` counter `ADD` + idempotent active user tracking. |
 
@@ -40,14 +40,17 @@ Authenticated endpoints require `Authorization: Bearer <jwt>`. Role and user ID 
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
+| `GET` | `/api/config` | Public | Returns `{ inviteRequired: boolean }`. |
 | `GET` | `/api/localities` | Public | Seeded Kanpur & Lucknow localities with coordinates. |
 | `GET` | `/api/stats/impact` | Public | Reads `STATS#GLOBAL/COUNTERS` only. Returns `{ stats, includesDemoSeed }`. |
 | `GET` | `/api/notifications` | Any | Supports `?limit=&nextToken=`. Returns `{ items, nextToken, unreadCount }`. |
 | `POST` | `/api/notifications/:id/read` | Owner | Marks one notification read. |
 | `POST` | `/api/notifications/read-all` | Any | Marks all unread notifications read for the caller. |
+| `POST` | `/api/feedback` | Public / Any | Submits `{ rating: 1..5, comment, page }`; auto-attaches `role` from JWT (or `visitor`). |
+| `GET` | `/api/admin/feedback` | `admin` | Paginated feedback list (`?limit=&nextToken=&rating=&role=`). |
 
 > **Pagination rules:** `limit` defaults to `20`, max `50` (values above `50` are capped; non-positive or non-integer values return `400`). `nextToken` is base64url JSON of DynamoDB `LastEvaluatedKey`, validated with Zod and scoped to the caller's partition/index (`400` if tampered or cross-owner). Handlers loop internally so a 1 MB DynamoDB page boundary never drops results. *(Note: this repository does not have an admin feedback endpoint.)*
 
 ## Error Codes
 
-`400` validation/safety-window error · `401` missing/invalid/expired token · `403` wrong role or ownership · `404` missing entity · `409` state-machine conflict, claim race, or duplicate email.
+`400` validation/safety-window/wrong-code error · `401` missing/invalid/expired token · `403` wrong role/ownership/invite code · `404` missing entity · `409` state-machine conflict/claim race/duplicate email · `423` pickup code locked (5 min) · `429` rate limited (`Retry-After` header).

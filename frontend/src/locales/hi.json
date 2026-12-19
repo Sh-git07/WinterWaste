@@ -39,7 +39,9 @@
     "tasks": "पिकअप कार्य",
     "impact": "प्रभाव",
     "alerts": "अलर्ट",
-    "notifications": "सूचनाएँ"
+    "notifications": "सूचनाएँ",
+    "giveFeedback": "सुझाव दें",
+    "feedbackAdmin": "फ़ीडबैक"
   },
   "roles": {
     "donor": "डोनर (खाना देने वाले)",
@@ -160,7 +162,9 @@
     "alreadyRegistered": "पहले से खाता है?",
     "localitiesLoadError": "लोकल API से कानपुर/लखनऊ के इलाके लोड नहीं हो सके।",
     "loginFailed": "साइन इन नहीं हो सका।",
-    "registerFailed": "रजिस्ट्रेशन नहीं हो सका।"
+    "registerFailed": "रजिस्ट्रेशन नहीं हो सका।",
+    "inviteCodeLabel": "पायलट इनवाइट कोड",
+    "inviteCodePlaceholder": "आयोजक से मिला कोड लिखें"
   },
   "donor": {
     "pageTitle": "डोनर डैशबोर्ड",
@@ -355,7 +359,27 @@
     "INVALID_NEXT_TOKEN": "पेजिंग कर्सर सही नहीं है। कृपया सूची रिफ़्रेश करें।",
     "INVALID_PICKUP_CODE": "गलत पिकअप कोड। {{remaining}} कोशिश(ें) बाकी हैं।",
     "PICKUP_CODE_LOCKED": "बहुत बार गलत कोड डाला गया। 5 मिनट के लिए लॉक है।",
-    "PICKUP_CODE_CONSUMED": "यह पिकअप कोड पहले ही इस्तेमाल हो चुका है।"
+    "PICKUP_CODE_CONSUMED": "यह पिकअप कोड पहले ही इस्तेमाल हो चुका है।",
+    "INVALID_INVITE_CODE": "रजिस्ट्रेशन के लिए सही पायलट इनवाइट कोड ज़रूरी है।",
+    "RATE_LIMITED": "बहुत ज़्यादा अनुरोध भेजे गए। कृपया {{retryAfter}} सेकंड बाद फिर कोशिश करें।"
+  },
+  "feedback": {
+    "title": "सुझाव दें",
+    "subtitle": "पायलट परीक्षण में WinterWaste को बेहतर बनाने में मदद करें (अधिकतम 500 अक्षर)।",
+    "ratingLabel": "रेटिंग (1–5)",
+    "commentLabel": "आपका सुझाव",
+    "commentPlaceholder": "क्या अच्छा लगा या कहाँ दिक्कत आई?",
+    "submit": "सुझाव भेजें",
+    "submitting": "भेजा जा रहा है...",
+    "thanks": "धन्यवाद! आपका सुझाव सुरक्षित सेव हो गया है।",
+    "submitErr": "सुझाव भेजा नहीं जा सका।",
+    "adminTitle": "पायलट फ़ीडबैक (एडमिन)",
+    "adminSubtitle": "FEEDBACK#<id> में सेव किए गए टेस्टर सुझाव",
+    "allRatings": "सभी रेटिंग",
+    "allRoles": "सभी भूमिकाएँ",
+    "emptyTitle": "अभी कोई फ़ीडबैक नहीं है",
+    "emptyDesc": "टेस्टरों की रेटिंग और सुझाव यहाँ दिखाई देंगे।",
+    "loadErr": "फ़ीडबैक लोड नहीं हो सका।"
   },
   "pwa": {
     "offlineBanner": "आप ऑफ़लाइन हैं — लाइव डोनेशन, क्लेम और पिकअप कोड के लिए इंटरनेट ज़रूरी है।",

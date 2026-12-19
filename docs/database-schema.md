@@ -18,10 +18,13 @@ All application data lives in a single table (`PAY_PER_REQUEST` in `template.yam
 | User Profile | `USER#<userId>` | `PROFILE` | — | — | `role`, `name`, `email`, `passwordHash` (scrypt), `lat`, `lng`, `area`, `nightShelter`, `capacityPerDay`, `dietPrefs`, `createdAt` |
 | Email Lookup | `EMAIL#<email>` | `LOOKUP` | — | — | Enforces unique emails via `attribute_not_exists(PK)` in `TransactWriteItems` |
 | NGO Directory | `DIR#NGO` | `USER#<userId>` | — | — | Lets `GET /api/donations/:id/matches` rank NGOs with a single `Query` (no Scan) |
-| Donation | `DONATION#<id>` | `META` | `MKT#AVAILABLE` or `MKT#CLAIMED` / `<pickupDeadline>` *(sparse; removed on ASSIGNED/CANCELLED/EXPIRED/COMPLETED)* | `OWNER#<donorId>` / `<createdAt>` | Food fields, `status`, `preparedAt`, `pickupDeadline`, `storageMethod`, `allergens`, `dietaryTags`, `imageData` (≤220k chars), `isDemoSeed` |
+| Donation | `DONATION#<id>` | `META` | `MKT#AVAILABLE` or `MKT#CLAIMED` / `<pickupDeadline>` *(sparse; removed on ASSIGNED/CANCELLED/EXPIRED/COMPLETED)* | `OWNER#<donorId>` / `<createdAt>` | Food fields, `status`, `preparedAt`, `pickupDeadline`, `storageMethod`, `allergens`, `dietaryTags`, `hasImage` (boolean), `isDemoSeed` |
+| Donation Image | `DONATION#<id>` | `IMAGE` | — | — | `imageData` (≤150 KB JPEG data URL), `contentType`, `createdAt` |
 | Claim | `DONATION#<id>` | `CLAIM` | — | `OWNER#<ngoId>` / `<claimedAt>` | Created atomically alongside `AVAILABLE → CLAIMED` update |
-| Delivery | `DONATION#<id>` | `DELIVERY` | — | `OWNER#<volunteerId>` / `<assignedAt>` | Tracks `assignedAt`, `collectedAt`, `deliveredAt` |
-| Notification | `NOTIF#<userId>` | `<isoTs>#<shortId>` *(or `DEADLINE#<donationId>`)* | — | — | In-app alerts (`claimed`, `volunteer_assigned`, `collected`, `delivered`, `completed`, `deadline_approaching`) |
+| Delivery | `DONATION#<id>` | `DELIVERY` | — | `OWNER#<volunteerId>` / `<assignedAt>` | `assignedAt`, `collectedAt`, `deliveredAt`, `pickupCode` (4-digit, donor-only), `pickupCodeConsumed`, `pickupCodeAttempts`, `lockedUntil` |
+| Notification | `NOTIF#<userId>` | `<isoTs>#<shortId>` *(or `DEADLINE#<donationId>`)* | — | — | `type`, `titleKey`, `messageKey`, `params`, `read`, `createdAt` |
+| Feedback | `FEEDBACK#<id>` | `META` | `FEEDBACK#ALL` / `<createdAt>` | — | `rating` (1–5), `comment` (≤500 chars), `role`, `page`, `createdAt` |
+| Rate Limit | `RATELIMIT#<scope>#<id>` | `BUCKET#<epochBucket>` | — | — | `requestCount`, `ttl` (epoch seconds for DynamoDB TTL auto-expiry) |
 | Global Stats | `STATS#GLOBAL` | `COUNTERS` | — | — | Atomic `ADD`: `packetsRescued`, `donationsCompleted`, `deliveriesCompleted`, `activeDonors`, `activeNgos`, `activeVolunteers`, `hasDemoSeed` |
 | Active Actor Marker | `ACTIVE#<role>` | `<userId>` | — | — | Conditional `Put` prevents double-counting active users on repeat completions |
 | Seed Marker | `SEED#MARKER` | `STATS` | — | — | Keeps `scripts/seed.ts` idempotent across reruns |
@@ -43,7 +46,7 @@ All application data lives in a single table (`PAY_PER_REQUEST` in `template.yam
 - `AVAILABLE → CLAIMED`: `TransactWriteItems` — `Put(CLAIM, attribute_not_exists(PK))` + `Update(META, status = AVAILABLE AND pickupDeadline > now)`. Contended claims produce `TransactionCanceledException` → HTTP `409`.
 - `AVAILABLE → CANCELLED`: `status = AVAILABLE AND donorId = :caller`.
 - `AVAILABLE → EXPIRED`: `status = AVAILABLE` (executed by `expiryFn`; reads also compute lazy `effectiveStatus`).
-- `CLAIMED → ASSIGNED`: `TransactWriteItems` — `Put(DELIVERY, attribute_not_exists(PK))` + `Update(META, status = CLAIMED)`.
-- `ASSIGNED → COLLECTED`: `status = ASSIGNED AND volunteerId = :caller`.
+- `CLAIMED → ASSIGNED`: `TransactWriteItems` — `Put(DELIVERY, attribute_not_exists(PK))` with random 4-digit `pickupCode` + `Update(META, status = CLAIMED)`.
+- `ASSIGNED → COLLECTED`: Validates 4-digit `pickupCode`. Up to 3 wrong attempts; 3rd wrong attempt sets `lockedUntil` (+5 min) via conditional `UpdateItem` (`attribute_not_exists(lockedUntil) OR lockedUntil <= :now`). Correct code atomically sets `collectedAt`, `pickupCodeConsumed = true`, and removes `pickupCode` & `lockedUntil`.
 - `COLLECTED → DELIVERED`: `status = COLLECTED AND volunteerId = :caller`.
 - `DELIVERED → COMPLETED`: `TransactWriteItems` — `Update(META, status = DELIVERED AND claimedByNgoId = :caller)` + `Update(CLAIM.confirmedAt)` + atomic `ADD` on `STATS#GLOBAL`.

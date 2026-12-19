@@ -20,7 +20,8 @@ const ddb = DynamoDBDocumentClient.from(
 );
 
 const auth = new LocalJwtProvider();
-const DEMO_PASSWORD = 'WinterDemo#2026';
+// Default password is for local judging only; set DEMO_PASSWORD for pilot runs.
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'WinterDemo#2026';
 
 interface SeedUser {
   userId: string;

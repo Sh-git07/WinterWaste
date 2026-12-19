@@ -21,6 +21,7 @@ export const registerSchema = z.object({
   nightShelter: z.boolean().optional().default(false),
   capacityPerDay: z.number().int().min(1).max(10000).optional(),
   dietPrefs: z.array(dietTagSchema).max(5).optional().default([]),
+  inviteCode: z.string().trim().max(64).optional(),
 });
 
 export const loginSchema = z.object({
@@ -48,4 +49,10 @@ export const collectDonationSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{4}$/, 'Pickup code must be exactly 4 digits.'),
+});
+
+export const createFeedbackSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().min(1).max(500),
+  page: z.string().trim().min(1).max(120),
 });

@@ -5,6 +5,7 @@ import {
   Flame,
   HandHeart,
   LogOut,
+  MessageSquare,
   PackagePlus,
   Truck,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { LanguageToggle } from './LanguageToggle';
 import { InstallAppButton } from './InstallAppButton';
 import { NotificationBell } from './NotificationBell';
+import { OPEN_FEEDBACK_EVENT } from './WinterGuide';
 
 export function Layout({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
   const { user, logout } = useAuth();
@@ -23,6 +25,7 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
     ...(user?.role === 'donor' ? [{ to: '/donor', label: t('nav.donate'), icon: PackagePlus }] : []),
     ...(user?.role === 'ngo' ? [{ to: '/ngo', label: t('nav.ngoHub'), icon: HandHeart }] : []),
     ...(user?.role === 'volunteer' ? [{ to: '/volunteer', label: t('nav.tasks'), icon: Truck }] : []),
+    ...(user?.role === 'admin' ? [{ to: '/admin/feedback', label: t('nav.feedbackAdmin'), icon: MessageSquare }] : []),
     { to: '/impact', label: t('nav.impact'), icon: BarChart3 },
     ...(user ? [{ to: '/notifications', label: t('nav.alerts'), icon: Bell }] : []),
   ];
@@ -71,6 +74,14 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
         </nav>
 
         <div className="border-t border-white/10 p-4">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT))}
+            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-xs font-semibold text-[#CBE0D5] hover:bg-white/10 hover:text-white"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            {t('nav.giveFeedback')}
+          </button>
           {user ? (
             <div className="space-y-3">
               <div className="rounded-xl bg-white/10 px-3 py-2.5">
@@ -115,6 +126,14 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
             {subtitle && <p className="truncate text-xs text-[#5A6760]">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT))}
+              aria-label={t('nav.giveFeedback')}
+              className="rounded-xl border border-[#D8CCB8] bg-white p-2 text-[#1B4332] md:hidden"
+            >
+              <MessageSquare className="h-4 w-4" />
+            </button>
             <InstallAppButton compact />
             <LanguageToggle compact />
             <NotificationBell />

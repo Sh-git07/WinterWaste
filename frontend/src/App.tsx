@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { OfflineBanner } from './components/OfflineBanner';
 import { WinterGuide } from './components/WinterGuide';
+import { FeedbackModal } from './components/FeedbackModal';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -11,6 +12,7 @@ import { NgoPage } from './pages/NgoPage';
 import { VolunteerPage } from './pages/VolunteerPage';
 import { ImpactPage } from './pages/ImpactPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { AdminFeedbackPage } from './pages/AdminFeedbackPage';
 
 function ProtectedRoute({
   children,
@@ -105,9 +107,18 @@ export function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/feedback"
+            element={
+              <ProtectedRoute allowed={['admin']}>
+                <AdminFeedbackPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <WinterGuide />
+        <FeedbackModal />
       </BrowserRouter>
     </AuthProvider>
   );

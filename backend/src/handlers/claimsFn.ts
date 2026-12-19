@@ -2,7 +2,7 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from '
 import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { getDocClient } from '../lib/db';
 import { TABLE_NAME } from '../lib/config';
-import { HttpError, json, parseJsonBody, requireRole } from '../lib/http';
+import { HttpError, json, parseJsonBody, rateLimitedResponse, requireRole } from '../lib/http';
 import { decodeAndValidateNextToken, encodeNextToken, parsePageLimit } from '../lib/pagination';
 import { Router } from '../lib/router';
 import { collectDonationSchema } from '../domain/schemas';
@@ -16,6 +16,12 @@ import {
   sanitizeDeliveryForRole,
 } from '../services/handoffCode';
 import { createNotification } from '../services/notifications';
+import {
+  checkRateLimit,
+  createDynamoRateLimitStore,
+  USER_WRITE_LIMIT_PER_MIN,
+  USER_WRITE_WINDOW_SECONDS,
+} from '../services/rateLimit';
 import { markActiveActor } from '../services/stats';
 import type { ClaimItem, DeliveryItem, DonationMetaItem, DonationView } from '../domain/types';
 
@@ -72,9 +78,17 @@ async function hydrateDonations(
 
 router.post('/api/donations/:id/claim', async ({ event, params }) => {
   const auth = requireRole(event, ['ngo']);
+  const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
+
   const donationId = params.id;
   const ngo = await getProfile(auth.sub);
-  const ddb = getDocClient();
   const now = new Date();
   const nowIso = now.toISOString();
 
@@ -328,9 +342,17 @@ router.get('/api/tasks/mine', async ({ event, query }) => {
 
 router.post('/api/donations/:id/accept', async ({ event, params }) => {
   const auth = requireRole(event, ['volunteer']);
+  const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
+
   const donationId = params.id;
   const volunteer = await getProfile(auth.sub);
-  const ddb = getDocClient();
   const now = new Date();
   const nowIso = now.toISOString();
   const pickupCode = generatePickupCode();
@@ -428,6 +450,13 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
   const auth = requireRole(event, ['volunteer']);
   const donationId = params.id;
   const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
   const now = new Date();
   const nowIso = now.toISOString();
 
@@ -587,6 +616,13 @@ router.post('/api/donations/:id/deliver', async ({ event, params }) => {
   const auth = requireRole(event, ['volunteer']);
   const donationId = params.id;
   const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
   const now = new Date();
   const nowIso = now.toISOString();
 
@@ -673,6 +709,13 @@ router.post('/api/donations/:id/confirm', async ({ event, params }) => {
   const auth = requireRole(event, ['ngo']);
   const donationId = params.id;
   const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
   const now = new Date();
   const nowIso = now.toISOString();
 

@@ -29,7 +29,14 @@ WinterWaste currently runs **100% locally** (`sam local start-api` + DynamoDB Lo
   2. Publish domain events (`claimed`, `volunteer_assigned`, `delivered`, `deadline_approaching`) to an SNS topic or EventBridge bus.
   3. Subscribe SMS (SNS), email (SES), or Web Push fan-out Lambdas with opt-in preferences per user, especially for `deadline_approaching` on `hot_meal` listings.
 
-## 4. DynamoDB & Secrets
+## 4. Winter Guide Assistant: Rule-Based → Amazon Bedrock (Optional)
+
+- Current boundary: Deterministic journey tracker (`computeJourneyStep`) and curated EN/HI FAQ matcher in [frontend/src/guide/](../frontend/src/guide/).
+- Future option:
+  1. Keep the deterministic journey state machine (`computeJourneyStep`) as the source of truth for progress and navigation.
+  2. Optionally add a backend `/api/guide/ask` Lambda backed by **Amazon Bedrock** (e.g., Knowledge Bases over food-safety SOPs) for open-ended questions, while falling back to the rule-based FAQ when offline. *(Not implemented locally.)*
+
+## 5. DynamoDB & Secrets
 
 - Remove `DYNAMODB_ENDPOINT` so `getDocClient()` automatically uses IAM execution role credentials and the regional AWS DynamoDB endpoint.
 - Use `AWS::SecretsManager::Secret` or SSM Parameter Store if any custom secret remains.

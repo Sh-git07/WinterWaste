@@ -3,7 +3,7 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from '
 import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { getDocClient } from '../lib/db';
 import { TABLE_NAME } from '../lib/config';
-import { HttpError, json, parseJsonBody, requireAuth, requireRole } from '../lib/http';
+import { HttpError, json, parseJsonBody, rateLimitedResponse, requireAuth, requireRole } from '../lib/http';
 import { decodeAndValidateNextToken, encodeNextToken, parsePageLimit } from '../lib/pagination';
 import { Router } from '../lib/router';
 import { findLocalityByArea, findLocalityById } from '../domain/localities';
@@ -13,6 +13,12 @@ import { createDonationSchema } from '../domain/schemas';
 import { storageAdapter } from '../services/storage';
 import { toDonationView } from '../services/donations';
 import { sanitizeDeliveryForRole } from '../services/handoffCode';
+import {
+  checkRateLimit,
+  createDynamoRateLimitStore,
+  USER_WRITE_LIMIT_PER_MIN,
+  USER_WRITE_WINDOW_SECONDS,
+} from '../services/rateLimit';
 import type { ClaimItem, DeliveryItem, DonationImageItem, DonationMetaItem, DonationView } from '../domain/types';
 
 interface UserProfileSummary {
@@ -41,6 +47,15 @@ const router = new Router();
 
 router.post('/api/donations', async ({ event }) => {
   const auth = requireRole(event, ['donor']);
+  const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
+
   const input = parseJsonBody(event, createDonationSchema);
 
   const now = new Date();
@@ -50,7 +65,6 @@ router.post('/api/donations', async ({ event }) => {
   }
 
   const storedImage = storageAdapter.storeImage(input.imageData);
-  const ddb = getDocClient();
 
   const donorRes = await ddb.send(
     new GetCommand({
@@ -486,6 +500,14 @@ router.post('/api/donations/:id/cancel', async ({ event, params }) => {
   const auth = requireRole(event, ['donor']);
   const donationId = params.id;
   const ddb = getDocClient();
+  const rl = await checkRateLimit(createDynamoRateLimitStore(ddb), {
+    scope: 'USER_WRITE',
+    identifier: auth.sub,
+    maxRequests: USER_WRITE_LIMIT_PER_MIN,
+    windowSeconds: USER_WRITE_WINDOW_SECONDS,
+  });
+  if (!rl.allowed) return rateLimitedResponse(rl.retryAfterSeconds);
+
   const nowIso = new Date().toISOString();
 
   try {
