@@ -1,0 +1,358 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: WinterWaste - surplus winter food rescue API (local SAM + AWS-ready template)
+
+Parameters:
+  TableName:
+    Type: String
+    Default: WinterWasteTable
+  DynamoDbEndpoint:
+    Type: String
+    Default: ''
+    Description: Leave empty in AWS; override via env.json locally (http://host.docker.internal:8000)
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: HS256 signing secret; override via env.json locally
+  AppAwsRegion:
+    Type: String
+    Default: ap-south-1
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Architectures:
+      - x86_64
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref TableName
+        DYNAMODB_ENDPOINT: !Ref DynamoDbEndpoint
+        JWT_SECRET: !Ref JwtSecret
+        APP_AWS_REGION: !Ref AppAwsRegion
+
+Resources:
+  WinterWasteTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+        - AttributeName: GSI2PK
+          AttributeType: S
+        - AttributeName: GSI2SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: GSI2
+          KeySchema:
+            - AttributeName: GSI2PK
+              KeyType: HASH
+            - AttributeName: GSI2SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  WinterWasteHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: authFn.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt WinterWasteTable.Arn
+      Events:
+        Register:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/auth/register
+            Method: POST
+        Login:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/auth/login
+            Method: POST
+        Me:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/auth/me
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: false
+        EntryPoints:
+          - backend/src/handlers/authFn.ts
+
+  DonationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: donationsFn.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+              Resource:
+                - !GetAtt WinterWasteTable.Arn
+                - !Sub '${WinterWasteTable.Arn}/index/*'
+      Events:
+        CreateDonation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations
+            Method: POST
+        Marketplace:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/marketplace
+            Method: GET
+        MyDonations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/mine
+            Method: GET
+        GetDonation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}
+            Method: GET
+        DonationMatches:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/matches
+            Method: GET
+        CancelDonation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/cancel
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: false
+        EntryPoints:
+          - backend/src/handlers/donationsFn.ts
+
+  ClaimsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: claimsFn.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+                - dynamodb:ConditionCheckItem
+              Resource:
+                - !GetAtt WinterWasteTable.Arn
+                - !Sub '${WinterWasteTable.Arn}/index/*'
+      Events:
+        ClaimDonation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/claim
+            Method: POST
+        MyClaims:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/claims/mine
+            Method: GET
+        OpenTasks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/tasks/open
+            Method: GET
+        MyTasks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/tasks/mine
+            Method: GET
+        AcceptTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/accept
+            Method: POST
+        CollectTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/collect
+            Method: POST
+        DeliverTask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/deliver
+            Method: POST
+        ConfirmDelivery:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/donations/{id}/confirm
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: false
+        EntryPoints:
+          - backend/src/handlers/claimsFn.ts
+
+  StatsNotifFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: statsNotifFn.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+              Resource: !GetAtt WinterWasteTable.Arn
+      Events:
+        ImpactStats:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/stats/impact
+            Method: GET
+        Localities:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/localities
+            Method: GET
+        ListNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/notifications
+            Method: GET
+        ReadAllNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/notifications/read-all
+            Method: POST
+        ReadNotification:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterWasteHttpApi
+            Path: /api/notifications/{id}/read
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: false
+        EntryPoints:
+          - backend/src/handlers/statsNotifFn.ts
+
+  ExpiryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: expiryFn.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+                - dynamodb:UpdateItem
+                - dynamodb:PutItem
+              Resource:
+                - !GetAtt WinterWasteTable.Arn
+                - !Sub '${WinterWasteTable.Arn}/index/GSI1'
+      Events:
+        ExpirySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Description: Marks overdue AVAILABLE donations as EXPIRED
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: false
+        EntryPoints:
+          - backend/src/handlers/expiryFn.ts
+
+Outputs:
+  HttpApiUrl:
+    Description: HTTP API endpoint URL (for future AWS deployment only)
+    Value: !Sub 'https://${WinterWasteHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  TableName:
+    Description: DynamoDB single-table name
+    Value: !Ref WinterWasteTable

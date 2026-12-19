@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest: #1B4332;
+  --color-forest-light: #2D6A4F;
+  --color-sage: #52796F;
+  --color-cream: #FAF6EF;
+  --color-cream-dark: #F1E9DC;
+  --color-amber-warm: #C97A2B;
+  --color-berry: #9B2C2C;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-cream);
+  color: #1A261F;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-serif);
+}

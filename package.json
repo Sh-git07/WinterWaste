@@ -1,0 +1,30 @@
+{
+  "name": "winterwaste",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "create-table": "tsx scripts/create-table.ts",
+    "seed": "tsx scripts/seed.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "expire": "sam local invoke ExpiryFunction --env-vars env.json",
+    "sam:validate": "sam validate --region ap-south-1",
+    "sam:build": "sam build",
+    "sam:api": "sam local start-api --env-vars env.json --warm-containers EAGER --port 3000"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "esbuild": "^0.24.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.5"
+  }
+}
