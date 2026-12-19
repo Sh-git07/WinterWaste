@@ -360,5 +360,130 @@
   "pwa": {
     "offlineBanner": "You are offline — live donations, claims, and pickup codes require internet.",
     "installApp": "Install app"
+  },
+  "guide": {
+    "buttonLabel": "Winter Guide",
+    "panelTitle": "Winter Guide",
+    "subtitle": "Rule-based guided assistant (no AI/LLM)",
+    "introBubble": "Need help? Tap Winter Guide to see your next step.",
+    "dismissIntro": "Dismiss intro",
+    "stepProgress": "Step {{current}} of {{total}}",
+    "inputPlaceholder": "Ask about pickup codes, safety windows...",
+    "send": "Ask",
+    "sendFeedback": "Send feedback",
+    "notSure": "I'm not sure about that — here are the closest topics, or you can send feedback:",
+    "quickTopics": "Quick topics",
+    "journey": {
+      "visitor": {
+        "what_is": {
+          "title": "Welcome to WinterWaste",
+          "desc": "Pick your role (Donor, NGO/Shelter, or Volunteer) and create an account to start rescuing warm meals.",
+          "action": "Choose role & register"
+        },
+        "invite_code": {
+          "title": "Pilot registration (invite code active)",
+          "desc": "This pilot requires an invite code from the organizer. Select your role and enter the code on the registration page.",
+          "action": "Go to registration"
+        }
+      },
+      "admin": {
+        "overview": {
+          "title": "Impact & Pilot Overview",
+          "desc": "View live atomic counters from STATS#GLOBAL on the Impact page.",
+          "action": "Open Impact"
+        }
+      },
+      "donor": {
+        "complete_area": {
+          "title": "Select your pickup locality",
+          "desc": "Confirm your Kanpur or Lucknow locality so nearby NGOs can match with your surplus food.",
+          "action": "Open Donor portal"
+        },
+        "create_donation": {
+          "title": "List your first surplus meal",
+          "desc": "Add food type, storage method, allergens, and a safe pickup deadline (2h max for hot meals).",
+          "action": "Create donation"
+        },
+        "waiting_claim": {
+          "title": "Waiting for an NGO or volunteer",
+          "desc": "Your donation is live. You can check ranked NGO matches or wait for a claim alert.",
+          "action": "View my donations"
+        },
+        "volunteer_assigned": {
+          "title": "Volunteer assigned",
+          "desc": "A volunteer accepted your pickup. Keep the food warm and ready for handoff.",
+          "action": "View status"
+        },
+        "show_pickup_code": {
+          "title": "Share your 4-digit pickup code",
+          "desc": "Tell the volunteer your 4-digit code in person at pickup. Never share it early.",
+          "action": "View pickup code"
+        },
+        "handed_over": {
+          "title": "Food handed over",
+          "desc": "Your volunteer has collected the meal and is delivering it to the NGO.",
+          "action": "Track delivery"
+        },
+        "done": {
+          "title": "Rescue completed!",
+          "desc": "Thank you! Your completed donation updated the global impact counters.",
+          "action": "View impact"
+        }
+      },
+      "ngo": {
+        "set_profile": {
+          "title": "Complete NGO details",
+          "desc": "Make sure your area, daily capacity, and night-shelter status are set for accurate matching.",
+          "action": "Open NGO Hub"
+        },
+        "browse_marketplace": {
+          "title": "Browse surplus meals",
+          "desc": "Listings are sorted soonest-expiring first. Hot meals give night shelters a +10 pt boost.",
+          "action": "Browse marketplace"
+        },
+        "claim": {
+          "title": "Claim a matching donation",
+          "desc": "Tap Claim on any available listing before its pickup deadline passes.",
+          "action": "Open Marketplace"
+        },
+        "waiting_volunteer": {
+          "title": "Waiting for volunteer delivery",
+          "desc": "Your claim is active. Track pickup and delivery progress in My Claims.",
+          "action": "View My Claims"
+        },
+        "confirm_receipt": {
+          "title": "Confirm meal receipt",
+          "desc": "Your delivery has arrived! Tap Confirm receipt to complete the rescue and update impact.",
+          "action": "Confirm receipt"
+        }
+      },
+      "volunteer": {
+        "browse_tasks": {
+          "title": "Check open pickups",
+          "desc": "No claimed pickups are waiting right now. Check Open Pickups shortly.",
+          "action": "Open Tasks"
+        },
+        "accept": {
+          "title": "Accept a claimed pickup",
+          "desc": "Open pickups are ready! Accept one to see the donor pickup address and NGO drop-off.",
+          "action": "View Open Pickups"
+        },
+        "enter_code": {
+          "title": "Go to pickup & enter donor's code",
+          "desc": "At the donor's gate, ask for their 4-digit pickup code and enter it to mark Collected.",
+          "action": "Enter pickup code"
+        },
+        "deliver": {
+          "title": "Deliver to NGO & mark Delivered",
+          "desc": "Keep hot meals warm on the way to the NGO, then tap Mark delivered.",
+          "action": "Update delivery"
+        },
+        "delivered": {
+          "title": "Awaiting NGO confirmation",
+          "desc": "You marked the meal delivered. Once the NGO confirms receipt, your rescue is complete.",
+          "action": "View My Tasks"
+        }
+      }
+    }
   }
 }
