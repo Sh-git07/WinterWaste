@@ -38,6 +38,10 @@ export interface DeliveryRecord {
   assignedAt: string;
   collectedAt?: string;
   deliveredAt?: string;
+  pickupCode?: string;
+  pickupCodeConsumed?: boolean;
+  pickupCodeAttempts?: number;
+  lockedUntil?: string;
 }
 
 export interface Donation {

@@ -12,6 +12,7 @@ import { rankNgosForDonation, scoreNgoMatch, type NgoCandidate } from '../domain
 import { createDonationSchema } from '../domain/schemas';
 import { storageAdapter } from '../services/storage';
 import { toDonationView } from '../services/donations';
+import { sanitizeDeliveryForRole } from '../services/handoffCode';
 import type { ClaimItem, DeliveryItem, DonationImageItem, DonationMetaItem, DonationView } from '../domain/types';
 
 interface UserProfileSummary {
@@ -277,7 +278,7 @@ router.get('/api/donations/mine', async ({ event, query }) => {
     GSI2PK: expectedPk,
   });
 
-  const collected: DonationView[] = [];
+  const collectedMetas: DonationMetaItem[] = [];
   let lastKey: Record<string, unknown> | undefined;
 
   do {
@@ -290,7 +291,7 @@ router.get('/api/donations/mine', async ({ event, query }) => {
           ':pk': expectedPk,
         },
         ScanIndexForward: false,
-        Limit: Math.max(limit - collected.length, 1),
+        Limit: Math.max(limit - collectedMetas.length, 1),
         ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
       })
     );
@@ -301,8 +302,8 @@ router.get('/api/donations/mine', async ({ event, query }) => {
     for (let i = 0; i < pageItems.length; i++) {
       const item = pageItems[i];
       if (item.SK !== 'META') continue;
-      collected.push(toDonationView(item, now)); // imageData stripped
-      if (collected.length >= limit) {
+      collectedMetas.push(item);
+      if (collectedMetas.length >= limit) {
         if (i < pageItems.length - 1 || res.LastEvaluatedKey) {
           pageLastEvaluated = {
             PK: item.PK,
@@ -319,7 +320,23 @@ router.get('/api/donations/mine', async ({ event, query }) => {
 
     lastKey = pageLastEvaluated;
     exclusiveStartKey = lastKey as Record<string, string> | undefined;
-  } while (collected.length < limit && exclusiveStartKey);
+  } while (collectedMetas.length < limit && exclusiveStartKey);
+
+  // Hydrate DELIVERY item ONLY for ASSIGNED donations so the owning donor sees the 4-digit pickup code.
+  const collected: DonationView[] = await Promise.all(
+    collectedMetas.map(async (meta) => {
+      if (meta.status !== 'ASSIGNED') return toDonationView(meta, now);
+      const delRes = await ddb.send(
+        new GetCommand({
+          TableName: TABLE_NAME,
+          Key: { PK: `DONATION#${meta.donationId}`, SK: 'DELIVERY' },
+        })
+      );
+      const rawDelivery = (delRes.Item as DeliveryItem | undefined) ?? null;
+      const delivery = sanitizeDeliveryForRole(rawDelivery, auth.role, auth.sub, meta.donorId);
+      return toDonationView(meta, now, undefined, delivery);
+    })
+  );
 
   return json(200, {
     items: collected,
@@ -401,7 +418,8 @@ router.get('/api/donations/:id', async ({ event, params }) => {
   }
 
   const claim = (items.find((i) => i.SK === 'CLAIM') as ClaimItem | undefined) ?? null;
-  const delivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
+  const rawDelivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
+  const delivery = sanitizeDeliveryForRole(rawDelivery, auth.role, auth.sub, meta.donorId);
   const imageItem = items.find((i) => i.SK === 'IMAGE') as DonationImageItem | undefined;
 
   return json(200, {

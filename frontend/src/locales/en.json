@@ -207,7 +207,9 @@
     "allergensPrefix": "Allergens: {{list}}",
     "loadErr": "Failed to load your donations.",
     "loadMoreErr": "Could not load more donations.",
-    "matchErr": "Could not load NGO match rankings."
+    "matchErr": "Could not load NGO match rankings.",
+    "pickupCodeTitle": "Pickup code",
+    "pickupCodeShareNote": "Share only with your volunteer at pickup."
   },
   "ngo": {
     "pageTitle": "NGO Hub",
@@ -257,7 +259,10 @@
     "loadMineErr": "Failed to load your tasks.",
     "loadMoreOpenErr": "Could not load more pickups.",
     "loadMoreMineErr": "Could not load more tasks.",
-    "actionErr": "Failed to {{action}} task."
+    "actionErr": "Failed to {{action}} task.",
+    "codeLabel": "Donor's 4-digit pickup code",
+    "codePlaceholder": "4827",
+    "codeRequired": "Enter the 4-digit code from the donor."
   },
   "impact": {
     "pageTitle": "Impact Counters",
@@ -347,6 +352,9 @@
     "EXPIRED": "This donation has passed its safe pickup deadline.",
     "CONFLICT": "This item was just updated by someone else. Please refresh.",
     "INVALID_LIMIT": "Invalid page size.",
-    "INVALID_NEXT_TOKEN": "Invalid pagination cursor. Please refresh the list."
+    "INVALID_NEXT_TOKEN": "Invalid pagination cursor. Please refresh the list.",
+    "INVALID_PICKUP_CODE": "Incorrect pickup code. {{remaining}} attempt(s) left.",
+    "PICKUP_CODE_LOCKED": "Too many wrong attempts. Locked for 5 minutes.",
+    "PICKUP_CODE_CONSUMED": "This pickup code has already been used."
   }
 }

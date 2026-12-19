@@ -85,6 +85,11 @@ export interface DeliveryItem {
   assignedAt: string;
   collectedAt?: string;
   deliveredAt?: string;
+  /** Secret 4-digit pickup code; ONLY ever returned to the owning donor. */
+  pickupCode?: string;
+  pickupCodeConsumed?: boolean;
+  pickupCodeAttempts?: number;
+  lockedUntil?: string;
 }
 
 export interface UrgencyInfo {

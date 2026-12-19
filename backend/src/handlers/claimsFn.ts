@@ -2,11 +2,19 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from '
 import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { getDocClient } from '../lib/db';
 import { TABLE_NAME } from '../lib/config';
-import { HttpError, json, requireRole } from '../lib/http';
+import { HttpError, json, parseJsonBody, requireRole } from '../lib/http';
 import { decodeAndValidateNextToken, encodeNextToken, parsePageLimit } from '../lib/pagination';
 import { Router } from '../lib/router';
+import { collectDonationSchema } from '../domain/schemas';
 import { executeAtomicClaim } from '../services/claimService';
 import { toDonationView } from '../services/donations';
+import {
+  evaluatePickupCodeAttempt,
+  generatePickupCode,
+  MAX_PICKUP_CODE_ATTEMPTS,
+  PICKUP_CODE_LOCK_MS,
+  sanitizeDeliveryForRole,
+} from '../services/handoffCode';
 import { createNotification } from '../services/notifications';
 import { markActiveActor } from '../services/stats';
 import type { ClaimItem, DeliveryItem, DonationMetaItem, DonationView } from '../domain/types';
@@ -53,7 +61,9 @@ async function hydrateDonations(
       const meta = items.find((i) => i.SK === 'META') as DonationMetaItem | undefined;
       if (!meta) return null;
       const claim = (items.find((i) => i.SK === 'CLAIM') as ClaimItem | undefined) ?? null;
-      const delivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
+      const rawDelivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
+      // claimsFn routes are exclusively NGO/volunteer; NEVER expose pickupCode here.
+      const delivery = sanitizeDeliveryForRole(rawDelivery, 'redacted', '', meta.donorId);
       return toDonationView(meta, now, claim, delivery);
     })
   );
@@ -323,6 +333,7 @@ router.post('/api/donations/:id/accept', async ({ event, params }) => {
   const ddb = getDocClient();
   const now = new Date();
   const nowIso = now.toISOString();
+  const pickupCode = generatePickupCode();
 
   try {
     await ddb.send(
@@ -340,6 +351,9 @@ router.post('/api/donations/:id/accept', async ({ event, params }) => {
                 volunteerId: auth.sub,
                 volunteerName: volunteer.name,
                 assignedAt: nowIso,
+                pickupCode,
+                pickupCodeConsumed: false,
+                pickupCodeAttempts: 0,
               },
               ConditionExpression: 'attribute_not_exists(PK)',
             },
@@ -417,6 +431,86 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
   const now = new Date();
   const nowIso = now.toISOString();
 
+  // Check ownership and state first (also ensures non-assigned volunteers get 403 immediately)
+  const [metaRes, deliveryRes] = await Promise.all([
+    ddb.send(new GetCommand({ TableName: TABLE_NAME, Key: { PK: `DONATION#${donationId}`, SK: 'META' } })),
+    ddb.send(new GetCommand({ TableName: TABLE_NAME, Key: { PK: `DONATION#${donationId}`, SK: 'DELIVERY' } })),
+  ]);
+  const meta = metaRes.Item as DonationMetaItem | undefined;
+  if (!meta) throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+  if (meta.volunteerId !== auth.sub) {
+    throw new HttpError(403, 'Only the assigned volunteer can mark this collected.', 'FORBIDDEN');
+  }
+  if (meta.status !== 'ASSIGNED') {
+    throw new HttpError(409, `Cannot mark collected from status ${meta.status}.`, 'INVALID_TRANSITION');
+  }
+
+  const input = parseJsonBody(event, collectDonationSchema);
+  const delivery = deliveryRes.Item as DeliveryItem | undefined;
+  if (!delivery) {
+    throw new HttpError(404, 'Delivery record not found.', 'NOT_FOUND');
+  }
+
+  const verdict = evaluatePickupCodeAttempt({
+    expectedCode: delivery.pickupCode,
+    consumed: delivery.pickupCodeConsumed,
+    submittedCode: input.code,
+    currentAttempts: delivery.pickupCodeAttempts ?? 0,
+    lockedUntil: delivery.lockedUntil,
+    now,
+  });
+
+  if (!verdict.ok) {
+    // Only update attempt counter/lock when it wasn't already locked
+    if (verdict.nextAttempts !== undefined) {
+      const { UpdateCommand } = await import('@aws-sdk/lib-dynamodb');
+      const lockExpiredOrMissing = !delivery.lockedUntil || Date.parse(delivery.lockedUntil) <= now.getTime();
+      const willLock = verdict.nextAttempts >= MAX_PICKUP_CODE_ATTEMPTS;
+      const newLockedUntil = willLock ? new Date(now.getTime() + PICKUP_CODE_LOCK_MS).toISOString() : undefined;
+
+      try {
+        await ddb.send(
+          new UpdateCommand({
+            TableName: TABLE_NAME,
+            Key: { PK: `DONATION#${donationId}`, SK: 'DELIVERY' },
+            UpdateExpression: willLock
+              ? 'SET pickupCodeAttempts = :attempts, lockedUntil = :lock'
+              : lockExpiredOrMissing && delivery.lockedUntil
+                ? 'SET pickupCodeAttempts = :attempts REMOVE lockedUntil'
+                : 'SET pickupCodeAttempts = :attempts',
+            ConditionExpression:
+              'volunteerId = :volId AND (attribute_not_exists(lockedUntil) OR lockedUntil <= :now)',
+            ExpressionAttributeValues: {
+              ':volId': auth.sub,
+              ':attempts': verdict.nextAttempts,
+              ':now': nowIso,
+              ...(willLock && newLockedUntil ? { ':lock': newLockedUntil } : {}),
+            },
+          })
+        );
+      } catch (err: unknown) {
+        if (err && typeof err === 'object' && 'name' in err && err.name === 'ConditionalCheckFailedException') {
+          return json(423, {
+            error: 'Too many wrong attempts. Please wait 5 minutes before trying again.',
+            code: 'PICKUP_CODE_LOCKED',
+            remainingAttempts: 0,
+          });
+        }
+        throw err;
+      }
+    }
+
+    return json(verdict.statusCode, {
+      error:
+        verdict.code === 'PICKUP_CODE_LOCKED'
+          ? 'Too many wrong attempts. Locked for 5 minutes.'
+          : 'Incorrect pickup code.',
+      code: verdict.code,
+      ...(verdict.remainingAttempts !== undefined ? { remainingAttempts: verdict.remainingAttempts } : {}),
+      ...(verdict.lockedUntil ? { lockedUntil: verdict.lockedUntil } : {}),
+    });
+  }
+
   try {
     await ddb.send(
       new TransactWriteCommand({
@@ -440,11 +534,14 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
             Update: {
               TableName: TABLE_NAME,
               Key: { PK: `DONATION#${donationId}`, SK: 'DELIVERY' },
-              UpdateExpression: 'SET collectedAt = :now',
-              ConditionExpression: 'volunteerId = :volId',
+              UpdateExpression:
+                'SET collectedAt = :now, pickupCodeConsumed = :true REMOVE pickupCode, lockedUntil',
+              ConditionExpression:
+                'volunteerId = :volId AND (attribute_not_exists(lockedUntil) OR lockedUntil <= :now)',
               ExpressionAttributeValues: {
                 ':volId': auth.sub,
                 ':now': nowIso,
+                ':true': true,
               },
             },
           },
@@ -453,14 +550,7 @@ router.post('/api/donations/:id/collect', async ({ event, params }) => {
     );
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'name' in err && err.name === 'TransactionCanceledException') {
-      const existing = await ddb.send(
-        new GetCommand({ TableName: TABLE_NAME, Key: { PK: `DONATION#${donationId}`, SK: 'META' } })
-      );
-      if (!existing.Item) throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
-      if (existing.Item.volunteerId !== auth.sub) {
-        throw new HttpError(403, 'Only the assigned volunteer can mark this collected.', 'FORBIDDEN');
-      }
-      throw new HttpError(409, `Cannot mark collected from status ${existing.Item.status}.`, 'INVALID_TRANSITION');
+      throw new HttpError(409, 'Could not mark collected due to a concurrent update or active lock.', 'CONFLICT');
     }
     throw err;
   }

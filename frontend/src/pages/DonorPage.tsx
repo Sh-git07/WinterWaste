@@ -437,7 +437,19 @@ export function DonorPage() {
                   key={d.donationId}
                   donation={d}
                   extra={
-                    matchesById[d.donationId] ? (
+                    d.effectiveStatus === 'ASSIGNED' && d.delivery?.pickupCode ? (
+                      <div className="rounded-2xl border-2 border-[#1B4332] bg-[#FAF6EF] px-4 py-3 text-center">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#52796F]">
+                          {t('donor.pickupCodeTitle')}
+                        </div>
+                        <div className="font-display mt-1 text-3xl font-bold tracking-[0.25em] text-[#1B4332]">
+                          {d.delivery.pickupCode}
+                        </div>
+                        <p className="mt-1 text-xs font-medium text-[#33413A]">
+                          {t('donor.pickupCodeShareNote')}
+                        </p>
+                      </div>
+                    ) : matchesById[d.donationId] ? (
                       <div className="space-y-2 rounded-2xl border border-[#E5DAC8] bg-[#FAF6EF] p-3">
                         <div className="text-[11px] font-semibold uppercase tracking-wide text-[#1B4332]">
                           {t('donor.rankedNgos', { count: matchesById[d.donationId].length })}

@@ -42,3 +42,10 @@ export const createDonationSchema = z.object({
   pickupAddress: z.string().trim().min(4).max(180),
   imageData: z.string().max(220_000).optional(),
 });
+
+export const collectDonationSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, 'Pickup code must be exactly 4 digits.'),
+});

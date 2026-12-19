@@ -21,6 +21,7 @@ export function VolunteerPage() {
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pickupCodes, setPickupCodes] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -96,13 +97,28 @@ export function VolunteerPage() {
   async function runAction(donationId: string, action: 'accept' | 'collect' | 'deliver', okMsg: string) {
     setError(null);
     setSuccess(null);
+    if (action === 'collect') {
+      const code = (pickupCodes[donationId] ?? '').trim();
+      if (!/^\d{4}$/.test(code)) {
+        setError(t('volunteer.codeRequired'));
+        return;
+      }
+    }
     setBusyId(donationId);
     try {
-      const { data } = await api.post<{ donation: Donation }>(`/donations/${donationId}/${action}`);
+      const body = action === 'collect' ? { code: (pickupCodes[donationId] ?? '').trim() } : undefined;
+      const { data } = await api.post<{ donation: Donation }>(`/donations/${donationId}/${action}`, body);
       if (action === 'accept') {
         setOpenTasks((prev) => prev.filter((d) => d.donationId !== donationId));
       } else {
         setMyTasks((prev) => prev.map((d) => (d.donationId === donationId ? data.donation : d)));
+        if (action === 'collect') {
+          setPickupCodes((prev) => {
+            const copy = { ...prev };
+            delete copy[donationId];
+            return copy;
+          });
+        }
       }
       setSuccess(okMsg);
     } catch (err) {
@@ -218,15 +234,36 @@ export function VolunteerPage() {
                 }
                 footer={
                   d.effectiveStatus === 'ASSIGNED' ? (
-                    <button
-                      type="button"
-                      disabled={busyId === d.donationId}
-                      onClick={() => void runAction(d.donationId, 'collect', t('volunteer.collectOk'))}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
-                    >
-                      <PackageCheck className="h-3.5 w-3.5" />
-                      {t('volunteer.collectBtn')}
-                    </button>
+                    <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-end">
+                      <div className="flex-1">
+                        <label className="mb-1 block text-[11px] font-semibold text-[#1A261F]">
+                          {t('volunteer.codeLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          placeholder={t('volunteer.codePlaceholder')}
+                          value={pickupCodes[d.donationId] ?? ''}
+                          onChange={(e) =>
+                            setPickupCodes((prev) => ({
+                              ...prev,
+                              [d.donationId]: e.target.value.replace(/\D/g, '').slice(0, 4),
+                            }))
+                          }
+                          className="w-full rounded-xl border border-[#D8CCB8] bg-[#FAF6EF] px-3 py-1.5 text-center font-mono text-sm font-bold tracking-[0.25em] outline-none focus:border-[#1B4332]"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === d.donationId}
+                        onClick={() => void runAction(d.donationId, 'collect', t('volunteer.collectOk'))}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
+                      >
+                        <PackageCheck className="h-3.5 w-3.5" />
+                        {t('volunteer.collectBtn')}
+                      </button>
+                    </div>
                   ) : d.effectiveStatus === 'COLLECTED' ? (
                     <button
                       type="button"

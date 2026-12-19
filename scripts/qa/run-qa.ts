@@ -146,10 +146,11 @@ async function testAuthorization(donorToken: string, donorId: string) {
   await req('POST', `/api/donations/${donationId}/accept`, {}, volA.data.token);
 
   // 4. Vol B cannot collect/deliver Vol A's delivery -> 403
-  const volBCollect = await req('POST', `/api/donations/${donationId}/collect`, {}, volB.data.token);
+  const volBCollect = await req('POST', `/api/donations/${donationId}/collect`, { code: '1234' }, volB.data.token);
   record(area, 'Volunteer B cannot collect Volunteer A task -> 403', volBCollect.status === 403, `status=${volBCollect.status}`, 'Critical', 'POST /api/donations/:id/collect with non-assigned volunteer JWT');
 
-  await req('POST', `/api/donations/${donationId}/collect`, {}, volA.data.token);
+  const authzDonorView = await req<{ donation: { delivery?: { pickupCode?: string } } }>('GET', `/api/donations/${donationId}`, undefined, donorToken);
+  await req('POST', `/api/donations/${donationId}/collect`, { code: authzDonorView.data.donation?.delivery?.pickupCode }, volA.data.token);
   const volBDeliver = await req('POST', `/api/donations/${donationId}/deliver`, {}, volB.data.token);
   record(area, 'Volunteer B cannot deliver Volunteer A task -> 403', volBDeliver.status === 403, `status=${volBDeliver.status}`, 'Critical', 'POST /api/donations/:id/deliver with non-assigned volunteer JWT');
 
@@ -247,8 +248,10 @@ async function testStateMachine(donorToken: string, ngoA: string, ngoB: string, 
   const accept2 = await req('POST', `/api/donations/${d2}/accept`, {}, volA);
   record(area, 'Repeat accept -> 409', accept2.status === 409, `status=${accept2.status}`, 'Low');
 
-  const collect1 = await req('POST', `/api/donations/${d2}/collect`, {}, volA);
-  const collect2 = await req('POST', `/api/donations/${d2}/collect`, {}, volA);
+  const d2View = await req<{ donation: { delivery?: { pickupCode?: string } } }>('GET', `/api/donations/${d2}`, undefined, donorToken);
+  const d2Code = d2View.data.donation?.delivery?.pickupCode;
+  const collect1 = await req('POST', `/api/donations/${d2}/collect`, { code: d2Code }, volA);
+  const collect2 = await req('POST', `/api/donations/${d2}/collect`, { code: d2Code }, volA);
   record(area, 'Repeat collect -> 409', collect1.status === 200 && collect2.status === 409, `c1=${collect1.status}, c2=${collect2.status}`, 'Low');
 
   const deliver1 = await req('POST', `/api/donations/${d2}/deliver`, {}, volA);
@@ -318,7 +321,8 @@ async function testRaces(donorToken: string) {
   const winNgoIdx = claimResponses.findIndex((r) => r.status === 200);
   const winNgoTok = ngos[winNgoIdx].data.token;
 
-  await req('POST', `/api/donations/${dRaceId}/collect`, {}, winVolTok);
+  const raceDonorView = await req<{ donation: { delivery?: { pickupCode?: string } } }>('GET', `/api/donations/${dRaceId}`, undefined, donorToken);
+  await req('POST', `/api/donations/${dRaceId}/collect`, { code: raceDonorView.data.donation?.delivery?.pickupCode }, winVolTok);
   await req('POST', `/api/donations/${dRaceId}/deliver`, {}, winVolTok);
   await req('POST', `/api/donations/${dRaceId}/confirm`, {}, winNgoTok);
 

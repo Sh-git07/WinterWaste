@@ -144,22 +144,51 @@ async function main() {
   const winnerToken = claimA.status === 200 ? ngo1Reg.data.token : ngo2Reg.data.token;
 
   // Volunteer accepts
-  const acceptRes = await req<{ donation: { status: string } }>(
+  const acceptRes = await req<{ donation: { status: string; delivery?: { pickupCode?: string } } }>(
     'POST',
     `/api/donations/${donationId}/accept`,
     {},
     volReg.data.token
   );
   assertStep('Volunteer accept', acceptRes.status === 200 && acceptRes.data.donation.status === 'ASSIGNED', `status=${acceptRes.status}`);
+  assertStep('Volunteer accept NEVER leaks pickupCode', !acceptRes.data.donation?.delivery?.pickupCode, 'redacted');
 
-  // Volunteer collects
+  // NGO detail view NEVER leaks pickupCode
+  const ngoView = await req<{ donation: { delivery?: { pickupCode?: string } } }>(
+    'GET',
+    `/api/donations/${donationId}`,
+    undefined,
+    winnerToken
+  );
+  assertStep('NGO detail NEVER leaks pickupCode', !ngoView.data.donation?.delivery?.pickupCode, 'redacted');
+
+  // Donor fetches their secret 4-digit pickup code
+  const donorView = await req<{ donation: { delivery?: { pickupCode?: string } } }>(
+    'GET',
+    `/api/donations/${donationId}`,
+    undefined,
+    donorReg.data.token
+  );
+  const pickupCode = donorView.data.donation?.delivery?.pickupCode;
+  assertStep('Donor receives 4-digit pickupCode', Boolean(pickupCode && /^\d{4}$/.test(pickupCode)), `code=****`);
+
+  // Wrong code rejected with 400
+  const wrongCollect = await req(
+    'POST',
+    `/api/donations/${donationId}/collect`,
+    { code: pickupCode === '0000' ? '1111' : '0000' },
+    volReg.data.token
+  );
+  assertStep('Wrong pickupCode rejected -> 400', wrongCollect.status === 400, `status=${wrongCollect.status}`);
+
+  // Volunteer collects with correct code
   const collectRes = await req<{ donation: { status: string } }>(
     'POST',
     `/api/donations/${donationId}/collect`,
-    {},
+    { code: pickupCode },
     volReg.data.token
   );
-  assertStep('Volunteer collect', collectRes.status === 200 && collectRes.data.donation.status === 'COLLECTED', `status=${collectRes.status}`);
+  assertStep('Volunteer collect (with valid code)', collectRes.status === 200 && collectRes.data.donation.status === 'COLLECTED', `status=${collectRes.status}`);
 
   // Volunteer delivers
   const deliverRes = await req<{ donation: { status: string } }>(
