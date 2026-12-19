@@ -27,6 +27,11 @@ Write-Host "4/5 Building AWS SAM Lambdas with esbuild..." -ForegroundColor Cyan
 sam build
 
 Write-Host "5/5 Starting SAM Local API on http://127.0.0.1:3000 ..." -ForegroundColor Green
+$leftover = @(docker ps -q --filter "ancestor=public.ecr.aws/lambda/nodejs:20-rapid-x86_64") | Where-Object { $_ }
+foreach ($cid in $leftover) {
+  docker rm -f $cid | Out-Null
+}
+Write-Host "Removed $($leftover.Count) leftover Lambda container(s)." -ForegroundColor Cyan
 Write-Host "In a second PowerShell terminal, start the Vite frontend:" -ForegroundColor Yellow
 Write-Host "  cd frontend; npm run dev" -ForegroundColor Yellow
 sam local start-api --env-vars env.json --warm-containers EAGER --port 3000
