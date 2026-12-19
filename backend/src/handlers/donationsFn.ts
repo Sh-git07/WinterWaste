@@ -219,7 +219,7 @@ router.get('/api/donations/mine', async ({ event }) => {
 });
 
 router.get('/api/donations/:id', async ({ event, params }) => {
-  requireAuth(event);
+  const auth = requireAuth(event);
   const donationId = params.id;
   if (!donationId) {
     throw new HttpError(400, 'Donation ID is required.', 'INVALID_ID');
@@ -243,6 +243,17 @@ router.get('/api/donations/:id', async ({ event, params }) => {
   if (!meta) {
     throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
   }
+  const canRead =
+    auth.role === 'admin' ||
+    meta.donorId === auth.sub ||
+    meta.claimedByNgoId === auth.sub ||
+    meta.volunteerId === auth.sub ||
+    (auth.role === 'ngo' && meta.status === 'AVAILABLE') ||
+    (auth.role === 'volunteer' && meta.status === 'CLAIMED');
+  if (!canRead) {
+    throw new HttpError(403, 'You are not authorized to view this donation.', 'FORBIDDEN');
+  }
+
   const claim = (items.find((i) => i.SK === 'CLAIM') as ClaimItem | undefined) ?? null;
   const delivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
 

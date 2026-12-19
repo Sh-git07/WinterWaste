@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { getApiErrorMessage } from '../api/client';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionMessage, clearSessionMessage } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -15,10 +15,11 @@ export function LoginPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    clearSessionMessage();
     setSubmitting(true);
     try {
       const user = await login(email, password);
-      navigate(user.role === 'admin' ? '/impact' : `/${user.role}`);
+      navigate(user.role === 'admin' ? '/impact' : `/${user.role}`, { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Unable to sign in.'));
     } finally {
@@ -42,9 +43,9 @@ export function LoginPage() {
         <h2 className="font-display mb-1 text-xl font-semibold text-[#1A261F]">Sign in</h2>
         <p className="mb-6 text-sm text-[#5A6760]">Use your donor, NGO, volunteer, or admin account.</p>
 
-        {error && (
+        {(error || sessionMessage) && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {error}
+            {error || sessionMessage}
           </div>
         )}
 

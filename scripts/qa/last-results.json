@@ -1,0 +1,485 @@
+{
+  "runId": 1797677113379,
+  "baseUrl": "http://127.0.0.1:3000",
+  "results": [
+    {
+      "area": "AUTH",
+      "name": "No token -> 401",
+      "passed": true,
+      "detail": "status=401",
+      "severity": "Critical",
+      "reproduction": "GET /api/auth/me without Authorization header"
+    },
+    {
+      "area": "AUTH",
+      "name": "Valid donor registration -> 201",
+      "passed": true,
+      "detail": "status=201",
+      "severity": "Critical"
+    },
+    {
+      "area": "AUTH",
+      "name": "Expired JWT -> 401",
+      "passed": true,
+      "detail": "status=401",
+      "severity": "Critical",
+      "reproduction": "GET /api/auth/me with expired HS256 JWT"
+    },
+    {
+      "area": "AUTH",
+      "name": "Tampered JWT signature -> 401",
+      "passed": true,
+      "detail": "status=401",
+      "severity": "Critical",
+      "reproduction": "Flip last char of JWT signature"
+    },
+    {
+      "area": "AUTH",
+      "name": "Tampered role claim in JWT -> 401",
+      "passed": true,
+      "detail": "status=401",
+      "severity": "Critical",
+      "reproduction": "Edit JWT payload role from donor to admin"
+    },
+    {
+      "area": "AUTH",
+      "name": "Register with role admin -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Critical",
+      "reproduction": "POST /api/auth/register with role=\"admin\""
+    },
+    {
+      "area": "AUTH",
+      "name": "Login wrong password -> 401",
+      "passed": true,
+      "detail": "status=401",
+      "severity": "High",
+      "reproduction": "POST /api/auth/login with wrong password"
+    },
+    {
+      "area": "AUTH",
+      "name": "Duplicate email (sequential) -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "High",
+      "reproduction": "Register same email twice sequentially"
+    },
+    {
+      "area": "AUTH",
+      "name": "5 simultaneous duplicate emails -> 1x201, 4x409",
+      "passed": true,
+      "detail": "statuses=409,409,201,409,409",
+      "severity": "High",
+      "reproduction": "5 concurrent POST /api/auth/register with identical email"
+    },
+    {
+      "area": "AUTH",
+      "name": "Very long name (200 chars) rejected -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium",
+      "reproduction": "Register with 200-char name"
+    },
+    {
+      "area": "AUTH",
+      "name": "Unicode Hindi/emoji name preserved",
+      "passed": true,
+      "detail": "status=201, name=अन्नपूर्णा रसोई 🍲❄️",
+      "severity": "Medium",
+      "reproduction": "Register with Hindi + emoji name"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Donor cannot claim donation -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "Critical",
+      "reproduction": "POST /api/donations/:id/claim with donor JWT"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "NGO cannot create donation -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "Critical",
+      "reproduction": "POST /api/donations with NGO JWT"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Donor B cannot cancel Donor A donation -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "Critical",
+      "reproduction": "POST /api/donations/:id/cancel with another donor JWT"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Volunteer B cannot collect Volunteer A task -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "Critical",
+      "reproduction": "POST /api/donations/:id/collect with non-assigned volunteer JWT"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Volunteer B cannot deliver Volunteer A task -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "Critical",
+      "reproduction": "POST /api/donations/:id/deliver with non-assigned volunteer JWT"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "NGO B cannot confirm NGO A claim -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "Critical",
+      "reproduction": "POST /api/donations/:id/confirm with non-claiming NGO JWT"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Donor B cannot mark Donor A notification read -> 404",
+      "passed": true,
+      "detail": "status=404",
+      "severity": "High",
+      "reproduction": "POST /api/notifications/:donorANotifId/read as Donor B"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Donor B cannot view Donor A matches -> 403",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "High",
+      "reproduction": "GET /api/donations/:id/matches as non-owner donor"
+    },
+    {
+      "area": "AUTHZ",
+      "name": "Unrelated donor reading full donation detail (with pickupAddress)",
+      "passed": false,
+      "detail": "status=200 (currently any authenticated user can read pickupAddress & claim/delivery metadata)",
+      "severity": "Medium",
+      "reproduction": "GET /api/donations/a4c79ea2-0d22-426c-9692-2eaeddd2e998 as unrelated donor2"
+    },
+    {
+      "area": "STATE",
+      "name": "COLLECT before ASSIGNED -> 403/409",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "DELIVER before COLLECTED -> 403/409",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "CONFIRM before DELIVERED -> 403/409",
+      "passed": true,
+      "detail": "status=403",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "ACCEPT before CLAIMED -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "Cancel AVAILABLE -> 200",
+      "passed": true,
+      "detail": "status=200",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "Double cancel (idempotency check) -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "Low"
+    },
+    {
+      "area": "STATE",
+      "name": "Claim after CANCELLED -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "Critical"
+    },
+    {
+      "area": "STATE",
+      "name": "Claim AVAILABLE -> 200",
+      "passed": true,
+      "detail": "status=200",
+      "severity": "Critical"
+    },
+    {
+      "area": "STATE",
+      "name": "Repeat claim by same NGO -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "Medium"
+    },
+    {
+      "area": "STATE",
+      "name": "Claim after CLAIMED by other NGO -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "Critical"
+    },
+    {
+      "area": "STATE",
+      "name": "Cancel after CLAIMED -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "Accept CLAIMED -> 200",
+      "passed": true,
+      "detail": "status=200",
+      "severity": "High"
+    },
+    {
+      "area": "STATE",
+      "name": "Repeat accept -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "Low"
+    },
+    {
+      "area": "STATE",
+      "name": "Repeat collect -> 409",
+      "passed": true,
+      "detail": "c1=200, c2=409",
+      "severity": "Low"
+    },
+    {
+      "area": "STATE",
+      "name": "Repeat deliver -> 409",
+      "passed": true,
+      "detail": "d1=200, d2=409",
+      "severity": "Low"
+    },
+    {
+      "area": "STATE",
+      "name": "Repeat confirm (must NOT double-count stats) -> 409",
+      "passed": true,
+      "detail": "cf1=200, cf2=409",
+      "severity": "Critical"
+    },
+    {
+      "area": "RACE",
+      "name": "10 concurrent NGOs claim -> 1x200, 9x409",
+      "passed": true,
+      "detail": "wins=1, 409s=9, all=200,409,409,409,409,409,409,409,409,409",
+      "severity": "Critical",
+      "reproduction": "10 parallel POST /api/donations/:id/claim"
+    },
+    {
+      "area": "RACE",
+      "name": "2 concurrent volunteers accept -> 1x200, 1x409",
+      "passed": true,
+      "detail": "statuses=200,409",
+      "severity": "Critical",
+      "reproduction": "2 parallel POST /api/donations/:id/accept"
+    },
+    {
+      "area": "RACE",
+      "name": "Stats delta exact after races (+33 packets, +1 completed)",
+      "passed": true,
+      "detail": "deltaPackets=33, deltaCompleted=1",
+      "severity": "Critical"
+    },
+    {
+      "area": "RACE",
+      "name": "Concurrent cancel vs claim -> exactly one 200 and one 409",
+      "passed": true,
+      "detail": "cancel=200, claim=409",
+      "severity": "Critical",
+      "reproduction": "Parallel POST cancel + POST claim on same AVAILABLE donation"
+    },
+    {
+      "area": "TIME",
+      "name": "pickupDeadline in the past -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "TIME",
+      "name": "hot_meal >2h safety window -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "TIME",
+      "name": "preparedAt in future -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "TIME",
+      "name": "IST (+05:30) input normalized & stored as UTC ISO",
+      "passed": true,
+      "detail": "status=201, deadline=2026-12-19T12:16:56.345Z",
+      "severity": "Medium"
+    },
+    {
+      "area": "TIME",
+      "name": "Lazy expiry on GET after deadline passes",
+      "passed": true,
+      "detail": "effectiveStatus=EXPIRED",
+      "severity": "High"
+    },
+    {
+      "area": "TIME",
+      "name": "Claim after expiry -> 409",
+      "passed": true,
+      "detail": "status=409",
+      "severity": "Critical"
+    },
+    {
+      "area": "TIME",
+      "name": "Expired donation excluded from marketplace",
+      "passed": true,
+      "detail": "stillVisible=false",
+      "severity": "High"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Negative quantity -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Zero quantity -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Huge quantity (999999) -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Decimal quantity (12.5) -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Empty description -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "10,000-char description -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Missing required fields -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Wrong types (quantity as string) -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "5 MB image payload -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Non-image data URL (text/html) -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "High"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Malformed JSON body -> 400",
+      "passed": true,
+      "detail": "status=400",
+      "severity": "Medium"
+    },
+    {
+      "area": "VALIDATION",
+      "name": "Script tag stored safely (check frontend escapes via JSX)",
+      "passed": true,
+      "detail": "status=201",
+      "severity": "Info"
+    },
+    {
+      "area": "DATA",
+      "name": "Marketplace ordered soonest-first by pickupDeadline",
+      "passed": true,
+      "detail": "count=3",
+      "severity": "Medium"
+    },
+    {
+      "area": "DATA",
+      "name": "Empty donor /mine returns []",
+      "passed": true,
+      "detail": "len=0",
+      "severity": "Low"
+    },
+    {
+      "area": "DATA",
+      "name": "Marketplace supports cursor pagination (limit/nextToken)",
+      "passed": false,
+      "detail": "no pagination implemented (returns full GSI1 Query result)",
+      "severity": "Low",
+      "reproduction": "GET /api/donations/marketplace?limit=2 returns no pagination cursor"
+    },
+    {
+      "area": "RESILIENCE",
+      "name": "50 sequential GET /api/localities succeed",
+      "passed": true,
+      "detail": "failures=0, avg=1102ms, max=1157ms",
+      "severity": "High"
+    },
+    {
+      "area": "FRONTEND_STATIC",
+      "name": "No dangerouslySetInnerHTML / innerHTML in frontend",
+      "passed": true,
+      "detail": "found=false",
+      "severity": "Critical"
+    },
+    {
+      "area": "FRONTEND_STATIC",
+      "name": "AuthContext only clears session on 401 (not network/500 API-down)",
+      "passed": true,
+      "detail": "clears only on 401",
+      "severity": "High",
+      "reproduction": "Refresh /ngo while sam local start-api is stopped -> AuthContext clears localStorage token and bounces to /login"
+    }
+  ]
+}
