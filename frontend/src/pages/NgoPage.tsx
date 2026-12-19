@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ShieldAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle2, HandHeart, Loader2, ShieldAlert } from 'lucide-react';
 import { api, getApiErrorMessage } from '../api/client';
 import { Layout } from '../components/Layout';
 import { DonationCard } from '../components/DonationCard';
+import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { FilterPanel, type MarketplaceFilters } from '../components/FilterPanel';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
@@ -16,11 +17,15 @@ const DEFAULT_FILTERS: MarketplaceFilters = {
 };
 
 export function NgoPage() {
+  const [tab, setTab] = useState<'marketplace' | 'claims'>('marketplace');
   const [donations, setDonations] = useState<Donation[]>([]);
+  const [claims, setClaims] = useState<Donation[]>([]);
   const [localities, setLocalities] = useState<LocalityOption[]>([]);
   const [filters, setFilters] = useState<MarketplaceFilters>(DEFAULT_FILTERS);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const loadMarketplace = useCallback(async (f: MarketplaceFilters) => {
     setLoading(true);
@@ -40,6 +45,19 @@ export function NgoPage() {
     }
   }, []);
 
+  const loadClaims = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await api.get<{ donations: Donation[] }>('/claims/mine');
+      setClaims(data.donations);
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Failed to load your claims.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     api
       .get<{ localities: LocalityOption[] }>('/localities')
@@ -48,13 +66,45 @@ export function NgoPage() {
   }, []);
 
   useEffect(() => {
-    void loadMarketplace(filters);
-  }, [filters, loadMarketplace]);
+    if (tab === 'marketplace') void loadMarketplace(filters);
+    else void loadClaims();
+  }, [tab, filters, loadMarketplace, loadClaims]);
+
+  async function handleClaim(donationId: string) {
+    setError(null);
+    setSuccess(null);
+    setBusyId(donationId);
+    try {
+      await api.post(`/donations/${donationId}/claim`);
+      setDonations((prev) => prev.filter((d) => d.donationId !== donationId));
+      setSuccess('Donation claimed! It is now visible to volunteers for pickup.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not claim this donation (it may already be claimed).'));
+      void loadMarketplace(filters);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleConfirm(donationId: string) {
+    setError(null);
+    setSuccess(null);
+    setBusyId(donationId);
+    try {
+      const { data } = await api.post<{ donation: Donation }>(`/donations/${donationId}/confirm`);
+      setClaims((prev) => prev.map((d) => (d.donationId === donationId ? data.donation : d)));
+      setSuccess('Receipt confirmed! Impact counters have been updated.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not confirm receipt.'));
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <Layout
-      title="NGO Marketplace"
-      subtitle="Soonest-expiring surplus food listings sorted by pickup deadline"
+      title="NGO Hub"
+      subtitle="Claim soonest-expiring surplus meals and confirm deliveries"
     >
       <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-xs text-amber-900">
         <div className="flex items-start gap-2">
@@ -63,13 +113,29 @@ export function NgoPage() {
         </div>
       </div>
 
-      <div className="mb-6">
-        <FilterPanel
-          filters={filters}
-          localities={localities}
-          onChange={setFilters}
-          onReset={() => setFilters(DEFAULT_FILTERS)}
-        />
+      <div className="mb-5 flex gap-2">
+        <button
+          type="button"
+          onClick={() => setTab('marketplace')}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            tab === 'marketplace'
+              ? 'bg-[#1B4332] text-[#FAF6EF]'
+              : 'border border-[#D8CCB8] bg-white text-[#1B4332]'
+          }`}
+        >
+          Marketplace
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('claims')}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            tab === 'claims'
+              ? 'bg-[#1B4332] text-[#FAF6EF]'
+              : 'border border-[#D8CCB8] bg-white text-[#1B4332]'
+          }`}
+        >
+          My Claims
+        </button>
       </div>
 
       {error && (
@@ -78,18 +144,93 @@ export function NgoPage() {
           {error}
         </div>
       )}
+      {success && (
+        <div className="mb-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {success}
+        </div>
+      )}
 
-      {loading ? (
-        <LoadingSkeleton count={4} />
-      ) : donations.length === 0 ? (
+      {tab === 'marketplace' ? (
+        <>
+          <div className="mb-6">
+            <FilterPanel
+              filters={filters}
+              localities={localities}
+              onChange={setFilters}
+              onReset={() => setFilters(DEFAULT_FILTERS)}
+            />
+          </div>
+
+          {loading ? (
+            <LoadingSkeleton count={4} />
+          ) : donations.length === 0 ? (
+            <EmptyState
+              title="No matching surplus listings"
+              description="Try clearing filters or check back shortly as donors post festive & night meals."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {donations.map((d) => (
+                <DonationCard
+                  key={d.donationId}
+                  donation={d}
+                  footer={
+                    <button
+                      type="button"
+                      disabled={busyId === d.donationId}
+                      onClick={() => void handleClaim(d.donationId)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] transition hover:bg-[#2D6A4F] disabled:opacity-60"
+                    >
+                      {busyId === d.donationId ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <HandHeart className="h-3.5 w-3.5" />
+                      )}
+                      {busyId === d.donationId ? 'Claiming...' : 'Claim donation'}
+                    </button>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </>
+      ) : loading ? (
+        <LoadingSkeleton count={2} />
+      ) : claims.length === 0 ? (
         <EmptyState
-          title="No matching surplus listings"
-          description="Try clearing filters or check back shortly as donors post festive & night meals."
+          title="No claims yet"
+          description="Donations you claim from the marketplace will appear here with live delivery tracking."
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {donations.map((d) => (
-            <DonationCard key={d.donationId} donation={d} />
+          {claims.map((d) => (
+            <DonationCard
+              key={d.donationId}
+              donation={d}
+              extra={<DeliveryTimeline donation={d} />}
+              footer={
+                d.effectiveStatus === 'DELIVERED' ? (
+                  <button
+                    type="button"
+                    disabled={busyId === d.donationId}
+                    onClick={() => void handleConfirm(d.donationId)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B4332] px-4 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-[#2D6A4F] disabled:opacity-60"
+                  >
+                    {busyId === d.donationId ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    Confirm receipt
+                  </button>
+                ) : (
+                  <span className="text-xs text-[#5A6760]">
+                    {d.volunteerName ? `Volunteer: ${d.volunteerName}` : 'Waiting for a volunteer pickup'}
+                  </span>
+                )
+              }
+            />
           ))}
         </div>
       )}

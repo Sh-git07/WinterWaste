@@ -1,6 +1,488 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
-import { json } from '../lib/http';
+import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { getDocClient } from '../lib/db';
+import { TABLE_NAME } from '../lib/config';
+import { HttpError, json, requireRole } from '../lib/http';
+import { Router } from '../lib/router';
+import { executeAtomicClaim } from '../services/claimService';
+import { toDonationView } from '../services/donations';
+import { markActiveActor } from '../services/stats';
+import type { ClaimItem, DeliveryItem, DonationMetaItem, DonationView } from '../domain/types';
 
-export async function handler(_event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {
-  return json(501, { error: 'Claims endpoints will be implemented in Phase 2.' });
+interface ProfileSummary {
+  userId: string;
+  name: string;
+  area: string;
+  nightShelter?: boolean;
+}
+
+const router = new Router();
+
+async function getProfile(userId: string): Promise<ProfileSummary> {
+  const ddb = getDocClient();
+  const res = await ddb.send(
+    new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { PK: `USER#${userId}`, SK: 'PROFILE' },
+    })
+  );
+  if (!res.Item) {
+    throw new HttpError(404, 'User profile not found.', 'USER_NOT_FOUND');
+  }
+  return res.Item as ProfileSummary;
+}
+
+async function hydrateDonations(
+  donationIds: string[],
+  now: Date
+): Promise<DonationView[]> {
+  const ddb = getDocClient();
+  const uniqueIds = Array.from(new Set(donationIds));
+  const results = await Promise.all(
+    uniqueIds.map(async (id) => {
+      const res = await ddb.send(
+        new QueryCommand({
+          TableName: TABLE_NAME,
+          KeyConditionExpression: 'PK = :pk',
+          ExpressionAttributeValues: { ':pk': `DONATION#${id}` },
+        })
+      );
+      const items = res.Items ?? [];
+      const meta = items.find((i) => i.SK === 'META') as DonationMetaItem | undefined;
+      if (!meta) return null;
+      const claim = (items.find((i) => i.SK === 'CLAIM') as ClaimItem | undefined) ?? null;
+      const delivery = (items.find((i) => i.SK === 'DELIVERY') as DeliveryItem | undefined) ?? null;
+      return toDonationView(meta, now, claim, delivery);
+    })
+  );
+  return results.filter((d): d is DonationView => d !== null);
+}
+
+router.post('/api/donations/:id/claim', async ({ event, params }) => {
+  const auth = requireRole(event, ['ngo']);
+  const donationId = params.id;
+  const ngo = await getProfile(auth.sub);
+  const ddb = getDocClient();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const result = await executeAtomicClaim(
+    {
+      async transactClaim(args) {
+        await ddb.send(
+          new TransactWriteCommand({
+            TransactItems: [
+              {
+                Put: {
+                  TableName: TABLE_NAME,
+                  Item: {
+                    PK: `DONATION#${args.donationId}`,
+                    SK: 'CLAIM',
+                    GSI2PK: `OWNER#${args.ngoId}`,
+                    GSI2SK: args.nowIso,
+                    donationId: args.donationId,
+                    ngoId: args.ngoId,
+                    ngoName: args.ngoName,
+                    ngoArea: args.ngoArea,
+                    ngoNightShelter: args.ngoNightShelter,
+                    claimedAt: args.nowIso,
+                  },
+                  ConditionExpression: 'attribute_not_exists(PK)',
+                },
+              },
+              {
+                Update: {
+                  TableName: TABLE_NAME,
+                  Key: { PK: `DONATION#${args.donationId}`, SK: 'META' },
+                  UpdateExpression:
+                    'SET #status = :claimed, claimedByNgoId = :ngoId, claimedByNgoName = :ngoName, GSI1PK = :mktClaimed, updatedAt = :now',
+                  ConditionExpression: '#status = :available AND pickupDeadline > :now',
+                  ExpressionAttributeNames: {
+                    '#status': 'status',
+                  },
+                  ExpressionAttributeValues: {
+                    ':claimed': 'CLAIMED',
+                    ':available': 'AVAILABLE',
+                    ':mktClaimed': 'MKT#CLAIMED',
+                    ':ngoId': args.ngoId,
+                    ':ngoName': args.ngoName,
+                    ':now': args.nowIso,
+                  },
+                },
+              },
+            ],
+          })
+        );
+      },
+      async getDonation(id) {
+        const res = await ddb.send(
+          new GetCommand({
+            TableName: TABLE_NAME,
+            Key: { PK: `DONATION#${id}`, SK: 'META' },
+          })
+        );
+        return (res.Item as DonationMetaItem | undefined) ?? null;
+      },
+    },
+    {
+      donationId,
+      ngoId: auth.sub,
+      ngoName: ngo.name,
+      ngoArea: ngo.area,
+      ngoNightShelter: Boolean(ngo.nightShelter),
+      nowIso,
+    }
+  );
+
+  return json(200, {
+    donation: toDonationView(result.donation, now, result.claim, null),
+  });
+});
+
+router.get('/api/claims/mine', async ({ event }) => {
+  const auth = requireRole(event, ['ngo']);
+  const ddb = getDocClient();
+  const now = new Date();
+
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE_NAME,
+      IndexName: 'GSI2',
+      KeyConditionExpression: 'GSI2PK = :pk',
+      ExpressionAttributeValues: { ':pk': `OWNER#${auth.sub}` },
+      ScanIndexForward: false,
+    })
+  );
+
+  const claimItems = ((res.Items ?? []) as ClaimItem[]).filter((i) => i.SK === 'CLAIM');
+  const donations = await hydrateDonations(
+    claimItems.map((c) => c.donationId),
+    now
+  );
+  return json(200, { donations });
+});
+
+router.get('/api/tasks/open', async ({ event }) => {
+  requireRole(event, ['volunteer']);
+  const ddb = getDocClient();
+  const now = new Date();
+
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE_NAME,
+      IndexName: 'GSI1',
+      KeyConditionExpression: 'GSI1PK = :pk',
+      ExpressionAttributeValues: { ':pk': 'MKT#CLAIMED' },
+      ScanIndexForward: true,
+    })
+  );
+
+  const metas = ((res.Items ?? []) as DonationMetaItem[]).filter((i) => i.status === 'CLAIMED');
+  const donations = await hydrateDonations(
+    metas.map((m) => m.donationId),
+    now
+  );
+  return json(200, { donations });
+});
+
+router.get('/api/tasks/mine', async ({ event }) => {
+  const auth = requireRole(event, ['volunteer']);
+  const ddb = getDocClient();
+  const now = new Date();
+
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE_NAME,
+      IndexName: 'GSI2',
+      KeyConditionExpression: 'GSI2PK = :pk',
+      ExpressionAttributeValues: { ':pk': `OWNER#${auth.sub}` },
+      ScanIndexForward: false,
+    })
+  );
+
+  const deliveryItems = ((res.Items ?? []) as DeliveryItem[]).filter((i) => i.SK === 'DELIVERY');
+  const donations = await hydrateDonations(
+    deliveryItems.map((d) => d.donationId),
+    now
+  );
+  return json(200, { donations });
+});
+
+router.post('/api/donations/:id/accept', async ({ event, params }) => {
+  const auth = requireRole(event, ['volunteer']);
+  const donationId = params.id;
+  const volunteer = await getProfile(auth.sub);
+  const ddb = getDocClient();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: TABLE_NAME,
+              Item: {
+                PK: `DONATION#${donationId}`,
+                SK: 'DELIVERY',
+                GSI2PK: `OWNER#${auth.sub}`,
+                GSI2SK: nowIso,
+                donationId,
+                volunteerId: auth.sub,
+                volunteerName: volunteer.name,
+                assignedAt: nowIso,
+              },
+              ConditionExpression: 'attribute_not_exists(PK)',
+            },
+          },
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+              UpdateExpression:
+                'SET #status = :assigned, volunteerId = :volId, volunteerName = :volName, updatedAt = :now REMOVE GSI1PK, GSI1SK',
+              ConditionExpression: '#status = :claimed',
+              ExpressionAttributeNames: { '#status': 'status' },
+              ExpressionAttributeValues: {
+                ':assigned': 'ASSIGNED',
+                ':claimed': 'CLAIMED',
+                ':volId': auth.sub,
+                ':volName': volunteer.name,
+                ':now': nowIso,
+              },
+            },
+          },
+        ],
+      })
+    );
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && 'name' in err && err.name === 'TransactionCanceledException') {
+      const existing = await ddb.send(
+        new GetCommand({
+          TableName: TABLE_NAME,
+          Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+        })
+      );
+      if (!existing.Item) throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+      throw new HttpError(
+        409,
+        `Donation cannot be accepted in status ${existing.Item.status}.`,
+        'INVALID_TRANSITION'
+      );
+    }
+    throw err;
+  }
+
+  const [donation] = await hydrateDonations([donationId], now);
+  return json(200, { donation });
+});
+
+router.post('/api/donations/:id/collect', async ({ event, params }) => {
+  const auth = requireRole(event, ['volunteer']);
+  const donationId = params.id;
+  const ddb = getDocClient();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+              UpdateExpression: 'SET #status = :collected, updatedAt = :now',
+              ConditionExpression: '#status = :assigned AND volunteerId = :volId',
+              ExpressionAttributeNames: { '#status': 'status' },
+              ExpressionAttributeValues: {
+                ':collected': 'COLLECTED',
+                ':assigned': 'ASSIGNED',
+                ':volId': auth.sub,
+                ':now': nowIso,
+              },
+            },
+          },
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'DELIVERY' },
+              UpdateExpression: 'SET collectedAt = :now',
+              ConditionExpression: 'volunteerId = :volId',
+              ExpressionAttributeValues: {
+                ':volId': auth.sub,
+                ':now': nowIso,
+              },
+            },
+          },
+        ],
+      })
+    );
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && 'name' in err && err.name === 'TransactionCanceledException') {
+      const existing = await ddb.send(
+        new GetCommand({ TableName: TABLE_NAME, Key: { PK: `DONATION#${donationId}`, SK: 'META' } })
+      );
+      if (!existing.Item) throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+      if (existing.Item.volunteerId !== auth.sub) {
+        throw new HttpError(403, 'Only the assigned volunteer can mark this collected.', 'FORBIDDEN');
+      }
+      throw new HttpError(409, `Cannot mark collected from status ${existing.Item.status}.`, 'INVALID_TRANSITION');
+    }
+    throw err;
+  }
+
+  const [donation] = await hydrateDonations([donationId], now);
+  return json(200, { donation });
+});
+
+router.post('/api/donations/:id/deliver', async ({ event, params }) => {
+  const auth = requireRole(event, ['volunteer']);
+  const donationId = params.id;
+  const ddb = getDocClient();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+              UpdateExpression: 'SET #status = :delivered, updatedAt = :now',
+              ConditionExpression: '#status = :collected AND volunteerId = :volId',
+              ExpressionAttributeNames: { '#status': 'status' },
+              ExpressionAttributeValues: {
+                ':delivered': 'DELIVERED',
+                ':collected': 'COLLECTED',
+                ':volId': auth.sub,
+                ':now': nowIso,
+              },
+            },
+          },
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'DELIVERY' },
+              UpdateExpression: 'SET deliveredAt = :now',
+              ConditionExpression: 'volunteerId = :volId',
+              ExpressionAttributeValues: {
+                ':volId': auth.sub,
+                ':now': nowIso,
+              },
+            },
+          },
+        ],
+      })
+    );
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && 'name' in err && err.name === 'TransactionCanceledException') {
+      const existing = await ddb.send(
+        new GetCommand({ TableName: TABLE_NAME, Key: { PK: `DONATION#${donationId}`, SK: 'META' } })
+      );
+      if (!existing.Item) throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+      if (existing.Item.volunteerId !== auth.sub) {
+        throw new HttpError(403, 'Only the assigned volunteer can mark this delivered.', 'FORBIDDEN');
+      }
+      throw new HttpError(409, `Cannot mark delivered from status ${existing.Item.status}.`, 'INVALID_TRANSITION');
+    }
+    throw err;
+  }
+
+  const [donation] = await hydrateDonations([donationId], now);
+  return json(200, { donation });
+});
+
+router.post('/api/donations/:id/confirm', async ({ event, params }) => {
+  const auth = requireRole(event, ['ngo']);
+  const donationId = params.id;
+  const ddb = getDocClient();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const preRes = await ddb.send(
+    new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+    })
+  );
+  const meta = preRes.Item as DonationMetaItem | undefined;
+  if (!meta) throw new HttpError(404, 'Donation not found.', 'NOT_FOUND');
+  if (meta.claimedByNgoId !== auth.sub) {
+    throw new HttpError(403, 'Only the claiming NGO can confirm receipt.', 'FORBIDDEN');
+  }
+  if (meta.status !== 'DELIVERED') {
+    throw new HttpError(409, `Cannot confirm donation in status ${meta.status}.`, 'INVALID_TRANSITION');
+  }
+
+  try {
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'META' },
+              UpdateExpression: 'SET #status = :completed, updatedAt = :now',
+              ConditionExpression: '#status = :delivered AND claimedByNgoId = :ngoId',
+              ExpressionAttributeNames: { '#status': 'status' },
+              ExpressionAttributeValues: {
+                ':completed': 'COMPLETED',
+                ':delivered': 'DELIVERED',
+                ':ngoId': auth.sub,
+                ':now': nowIso,
+              },
+            },
+          },
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: `DONATION#${donationId}`, SK: 'CLAIM' },
+              UpdateExpression: 'SET confirmedAt = :now',
+              ConditionExpression: 'ngoId = :ngoId',
+              ExpressionAttributeValues: {
+                ':ngoId': auth.sub,
+                ':now': nowIso,
+              },
+            },
+          },
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: 'STATS#GLOBAL', SK: 'COUNTERS' },
+              UpdateExpression:
+                'ADD packetsRescued :packets, donationsCompleted :one, deliveriesCompleted :one SET updatedAt = :now',
+              ExpressionAttributeValues: {
+                ':packets': Number(meta.quantityPackets),
+                ':one': 1,
+                ':now': nowIso,
+              },
+            },
+          },
+        ],
+      })
+    );
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && 'name' in err && err.name === 'TransactionCanceledException') {
+      throw new HttpError(409, 'Donation confirmation conflicted with another update.', 'CONFLICT');
+    }
+    throw err;
+  }
+
+  // Idempotently bump active actor counters without double-counting repeat completions.
+  await Promise.all([
+    markActiveActor(ddb, 'donor', meta.donorId, nowIso),
+    markActiveActor(ddb, 'ngo', auth.sub, nowIso),
+    meta.volunteerId ? markActiveActor(ddb, 'volunteer', meta.volunteerId, nowIso) : Promise.resolve(false),
+  ]);
+
+  const [donation] = await hydrateDonations([donationId], now);
+  return json(200, { donation });
+});
+
+export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {
+  return router.handle(event);
 }

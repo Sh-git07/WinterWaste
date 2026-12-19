@@ -1,7 +1,9 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
+import { getDocClient } from '../lib/db';
 import { json } from '../lib/http';
 import { Router } from '../lib/router';
 import { LOCALITIES } from '../domain/localities';
+import { getGlobalStats } from '../services/stats';
 
 const router = new Router();
 
@@ -10,7 +12,12 @@ router.get('/api/localities', async () => {
 });
 
 router.get('/api/stats/impact', async () => {
-  return json(501, { error: 'Impact stats endpoint will be implemented in Phase 2/4.' });
+  const ddb = getDocClient();
+  const stats = await getGlobalStats(ddb);
+  return json(200, {
+    stats,
+    includesDemoSeed: stats.hasDemoSeed,
+  });
 });
 
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {

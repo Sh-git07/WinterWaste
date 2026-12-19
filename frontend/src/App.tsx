@@ -5,6 +5,8 @@ import { RegisterPage } from './pages/RegisterPage';
 import { HomePlaceholder } from './pages/HomePlaceholder';
 import { DonorPage } from './pages/DonorPage';
 import { NgoPage } from './pages/NgoPage';
+import { VolunteerPage } from './pages/VolunteerPage';
+import { ImpactPage } from './pages/ImpactPage';
 
 export function App() {
   return (
@@ -16,8 +18,8 @@ export function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/donor" element={<DonorPage />} />
           <Route path="/ngo" element={<NgoPage />} />
-          <Route path="/volunteer" element={<HomePlaceholder title="Volunteer Tasks (Phase 2)" />} />
-          <Route path="/impact" element={<HomePlaceholder title="Impact Dashboard (Phase 2/4)" />} />
+          <Route path="/volunteer" element={<VolunteerPage />} />
+          <Route path="/impact" element={<ImpactPage />} />
           <Route path="/notifications" element={<HomePlaceholder title="Notifications (Phase 3)" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
