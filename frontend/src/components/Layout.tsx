@@ -1,0 +1,151 @@
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import {
+  BarChart3,
+  Bell,
+  Flame,
+  HandHeart,
+  LogOut,
+  PackagePlus,
+  Truck,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+export function Layout({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const navItems = [
+    ...(user?.role === 'donor' ? [{ to: '/donor', label: 'Donate', icon: PackagePlus }] : []),
+    ...(user?.role === 'ngo' ? [{ to: '/ngo', label: 'NGO Hub', icon: HandHeart }] : []),
+    ...(user?.role === 'volunteer' ? [{ to: '/volunteer', label: 'Tasks', icon: Truck }] : []),
+    { to: '/impact', label: 'Impact', icon: BarChart3 },
+    ...(user ? [{ to: '/notifications', label: 'Alerts', icon: Bell }] : []),
+  ];
+
+  function handleLogout() {
+    logout();
+    navigate('/login');
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF6EF] md:flex">
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:border-r md:border-[#153528] md:bg-[#1B4332] md:text-[#FAF6EF]">
+        <div className="flex items-center gap-3 border-b border-white/10 px-6 py-5">
+          <Link to="/" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#C97A2B] text-white">
+              <Flame className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-display text-lg font-semibold leading-tight">WinterWaste</div>
+              <div className="text-[11px] text-[#CBE0D5]">Winter surplus rescue</div>
+            </div>
+          </Link>
+        </div>
+
+        <nav className="flex-1 space-y-1 px-3 py-4">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-white/15 text-white'
+                      : 'text-[#CBE0D5] hover:bg-white/10 hover:text-white'
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-white/10 p-4">
+          {user ? (
+            <div className="space-y-3">
+              <div className="rounded-xl bg-white/10 px-3 py-2.5">
+                <div className="truncate text-sm font-semibold text-white">{user.name}</div>
+                <div className="text-[11px] uppercase tracking-wider text-[#CBE0D5]">
+                  {user.role} · {user.area.split(',')[0]}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-xs font-semibold text-[#FAF6EF] hover:bg-white/10"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Link
+                to="/login"
+                className="rounded-xl bg-white px-3 py-2 text-center text-xs font-semibold text-[#1B4332]"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/register"
+                className="rounded-xl border border-white/25 px-3 py-2 text-center text-xs font-semibold text-white"
+              >
+                Register
+              </Link>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Main area */}
+      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-[#E5DAC8] bg-[#FAF6EF]/95 px-4 py-4 backdrop-blur md:px-8">
+          <div className="min-w-0">
+            <h1 className="font-display truncate text-2xl font-semibold text-[#1B4332]">{title}</h1>
+            {subtitle && <p className="truncate text-xs text-[#5A6760]">{subtitle}</p>}
+          </div>
+          {user && (
+            <div className="flex items-center gap-2 md:hidden">
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Sign out"
+                className="rounded-xl border border-[#D8CCB8] bg-white p-2 text-[#1B4332]"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8">{children}</main>
+      </div>
+
+      {/* Mobile bottom nav */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E5DAC8] bg-white px-2 py-2 md:hidden">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-medium ${
+                  isActive ? 'text-[#1B4332]' : 'text-[#6A766F]'
+                }`
+              }
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
