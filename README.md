@@ -16,16 +16,6 @@ Rescue surplus festive-season food for night shelters while it is still hot and 
 
 ---
 
-![WinterWaste Landing Page](docs/screenshots/01-landing.png)
-
-| Donor Dashboard & Handoff Code | NGO Marketplace & Urgency | Volunteer Delivery & Code Entry |
-| :---: | :---: | :---: |
-| ![Donor](docs/screenshots/02-donor.png) | ![NGO Marketplace](docs/screenshots/03-ngo-marketplace.png) | ![Volunteer](docs/screenshots/05-volunteer-handoff.png) |
-
-*(Screenshot files are listed in [docs/screenshots/NEEDED.md](docs/screenshots/NEEDED.md) until captured from the running app.)*
-
----
-
 ## The problem
 
 Winter weddings, hotel buffets, Christmas/New Year dinners, and restaurants regularly end the night with freshly cooked surplus food. At the same time, people sleeping outdoors or in night shelters face the coldest hours of the year. Moving hot meals safely requires tight time limits: if food sits too long without temperature control, it cannot be served. WinterWaste coordinates donors, NGOs, night shelters, and volunteers around deterministic pickup windows, race-free claiming, and verified handoffs.
@@ -85,9 +75,9 @@ sequenceDiagram
 
 ## Key features
 
-- **4-digit Pickup Handoff Code:** Generated with `node:crypto.randomInt` on volunteer assignment and returned **only** to the owning donor (`sanitizeDeliveryForRole`). Volunteers get 3 attempts before a 5-minute conditional `lockedUntil` lock (`423`). See [Donor screenshot](docs/screenshots/02-donor.png) and [Volunteer screenshot](docs/screenshots/05-volunteer-handoff.png).
+- **4-digit Pickup Handoff Code:** Generated with `node:crypto.randomInt` on volunteer assignment and returned **only** to the owning donor (`sanitizeDeliveryForRole`). Volunteers get 3 attempts before a 5-minute conditional `lockedUntil` lock (`423`).
 - **Winter Guide (rule-based assistant):** Floating bilingual guided assistant (no LLM/network calls) that computes the user's current journey step from live API data (`computeJourneyStep`) and searches a 25-entry EN/HI FAQ.
-- **Race-free Atomic Claims:** `TransactWriteItems` ensures two NGOs claiming simultaneously yield one `200` and one `409`. See [NGO Marketplace screenshot](docs/screenshots/03-ngo-marketplace.png).
+- **Race-free Atomic Claims:** `TransactWriteItems` ensures two NGOs claiming simultaneously yield one `200` and one `409`.
 - **NGO Matching with plain-language "why":** Scores NGOs on haversine distance (50%), capacity fit (25%), diet match (15%), and `nightShelter` hot-meal boost (10%).
 - **Pilot Mode:** Optional `PILOT_INVITE_CODE` gate, DynamoDB TTL rate limiting (`30` writes/min per user, `10` signups/hr per IP), in-app feedback modal + `/admin/feedback`, `npm run export-pilot`, and `-Persist` / `-Pilot` switches in [scripts/start-local.ps1](scripts/start-local.ps1).
 
