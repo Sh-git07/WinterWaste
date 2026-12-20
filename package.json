@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "build": "npm --prefix frontend ci && npm --prefix frontend run build && node scripts/copy-frontend-dist.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "i18n:check": "tsx scripts/check-i18n.ts",
