@@ -9,6 +9,10 @@ import type { DietaryTag, DonorSource, FoodType, StorageMethod } from '../backen
 const ENDPOINT = process.env.DYNAMODB_ENDPOINT || 'http://localhost:8000';
 const TABLE_NAME = process.env.TABLE_NAME || 'WinterWasteTable';
 const REGION = process.env.APP_AWS_REGION || 'ap-south-1';
+const IS_REMOTE =
+  process.argv.includes('--remote') ||
+  process.env.SEED_MODE === 'remote' ||
+  (!ENDPOINT.includes('localhost') && !ENDPOINT.includes('127.0.0.1'));
 
 const ddb = DynamoDBDocumentClient.from(
   new DynamoDBClient({
@@ -513,13 +517,27 @@ async function seedStatsOnce(nowIso: string) {
   );
 }
 
+function printAccountsToTerminal() {
+  console.log('\nSeeded accounts (remote/custom mode — docs/demo-accounts.md NOT modified):');
+  for (const u of SEED_USERS) {
+    const loc = findLocalityById(u.localityId)!;
+    console.log(`  - [${u.role}] ${u.name} <${u.email}> (${loc.area})`);
+  }
+  console.log('  Password: value of DEMO_PASSWORD env var (not written to disk).\n');
+}
+
 function writeDemoAccountsDoc() {
+  const isCustomPassword = Boolean(process.env.DEMO_PASSWORD && process.env.DEMO_PASSWORD !== 'WinterDemo#2026');
+  const passwordLine = isCustomPassword
+    ? 'Shared password for all demo accounts: *(set via `DEMO_PASSWORD` environment variable)*'
+    : `Shared password for all demo accounts: \`${DEMO_PASSWORD}\``;
+
   const lines = [
     '# Local Demo Accounts (Seeded)',
     '',
     '> **LOCAL ONLY** — These accounts are seeded into your local `winterwaste-dynamodb` container by `scripts/seed.ts`. Do not reuse these passwords on any public deployment.',
     '',
-    `Shared password for all demo accounts: \`${DEMO_PASSWORD}\``,
+    passwordLine,
     '',
     '| Role | Name | Email | Locality | Notes |',
     '|---|---|---|---|---|',
@@ -551,7 +569,11 @@ async function main() {
   await upsertSeedUsers(nowIso);
   await upsertSeedDonations(now);
   await seedStatsOnce(nowIso);
-  writeDemoAccountsDoc();
+  if (IS_REMOTE) {
+    printAccountsToTerminal();
+  } else {
+    writeDemoAccountsDoc();
+  }
   console.log(`Seeded ${SEED_USERS.length} users and ${SEED_DONATIONS.length} donations into "${TABLE_NAME}".`);
 }
 
