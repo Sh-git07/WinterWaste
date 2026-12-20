@@ -30,8 +30,8 @@ Parameters:
     Description: Optional demo password wired into Lambda env (never logged)
   FrontendOrigin:
     Type: String
-    Default: '*'
-    Description: Allowed CORS origin for HTTP API (set to Amplify URL in prod)
+    Default: 'https://winterwaste.amplify.app'
+    Description: Allowed CORS origin for HTTP API (exact Amplify URL in prod)
 
 Globals:
   Function:
@@ -104,11 +104,15 @@ Resources:
         AllowOrigins:
           - !Ref FrontendOrigin
         AllowHeaders:
-          - Content-Type
-          - Authorization
+          - content-type
+          - authorization
+          - accept-language
         AllowMethods:
           - GET
           - POST
+          - PUT
+          - PATCH
+          - DELETE
           - OPTIONS
 
   AuthFunction:
