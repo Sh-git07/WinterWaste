@@ -4,6 +4,7 @@ import {
   Bell,
   Flame,
   HandHeart,
+  Home,
   LogOut,
   MessageSquare,
   PackagePlus,
@@ -52,6 +53,23 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-4">
+          {user && (
+            <NavLink
+              to="/"
+              end
+              aria-label={t('nav.home')}
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAF6EF] ${
+                  isActive
+                    ? 'bg-white/15 text-white'
+                    : 'text-[#CBE0D5] hover:bg-white/10 hover:text-white'
+                }`
+              }
+            >
+              <Home className="h-4 w-4" />
+              {t('nav.home')}
+            </NavLink>
+          )}
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -125,7 +143,17 @@ export function Layout({ children, title, subtitle }: { children: React.ReactNod
             <h1 className="font-display truncate text-xl font-semibold text-[#1B4332] sm:text-2xl">{title}</h1>
             {subtitle && <p className="truncate text-xs text-[#5A6760]">{subtitle}</p>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {user && (
+              <Link
+                to="/"
+                aria-label={t('nav.home')}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#D8CCB8] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1B4332] hover:bg-[#F1E9DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4332] focus-visible:ring-offset-1"
+              >
+                <Home className="h-3.5 w-3.5 shrink-0" />
+                <span>{t('nav.home')}</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT))}
