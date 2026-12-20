@@ -11,8 +11,7 @@ Rescue surplus festive-season food for night shelters while it is still hot and 
 ![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20(393%20keys)-C97A2B)
 ![Tests](https://img.shields.io/badge/tests-52%20passed%20(12%20files)-2D6A4F)
 
-<!-- TODO: replace with live demo and walkthrough video URLs before submission -->
-**Demo video:** *TODO: add video URL* &nbsp;|&nbsp; **Live demo:** *TODO: local-only today (see Quick Start)* &nbsp;|&nbsp; **Docs:** [API](docs/api.md) · [Schema](docs/database-schema.md) · [AWS Migration](docs/aws-migration.md) · [QA Report](docs/qa-report.md) &nbsp;|&nbsp; **Pilot:** [Pilot Guide](docs/pilot-guide.md)
+**Live demo:** Local-only today (see [Quick start](#quick-start-windows-powershell)) &nbsp;|&nbsp; **Docs:** [API](docs/api.md) · [Schema](docs/database-schema.md) · [AWS Migration](docs/aws-migration.md) · [QA Report](docs/qa-report.md) &nbsp;|&nbsp; **Pilot:** [Pilot Guide](docs/pilot-guide.md)
 
 ---
 
@@ -175,23 +174,13 @@ Open **http://localhost:5173**. Seeded local demo credentials are written to [do
 | **Unit tests** | `npm test` | **52 passed** across **12 test files** (claim race, state machine, safety window, urgency, matching, pagination, i18n parity, handoff code, Winter Guide journey & state, collect error mapping, rate limiting) |
 | **i18n parity** | `npm run i18n:check` | **PASSED — 393 keys** match between [en.json](frontend/src/locales/en.json) and [hi.json](frontend/src/locales/hi.json) |
 | **SAM template** | `sam validate --region ap-south-1` | **Valid SAM Template** |
-| **End-to-end smoke** | `npm run smoke` | **17 checks** in [scripts/smoke.ts](scripts/smoke.ts) (last run on commit `98edd93` passed all 17; requires Docker Desktop running for SAM Local) |
+| **End-to-end smoke** | `npm run smoke` | **17 checks passed** in [scripts/smoke.ts](scripts/smoke.ts) (against live `sam local start-api`) |
 | **Adversarial QA** | `npx tsx scripts/qa/run-qa.ts` | **68 / 68 passed** — see [docs/qa-report.md](docs/qa-report.md) |
 
 ---
 
-## Pilot
-
-To let real testers try WinterWaste safely over a temporary Cloudflare Tunnel, `start-local.ps1 -Persist -Pilot` serves the production PWA build on port `4173` backed by a persistent DynamoDB Docker volume, optional `PILOT_INVITE_CODE`, DynamoDB TTL rate limits, an in-app feedback modal, and `npm run export-pilot`. See [docs/pilot-guide.md](docs/pilot-guide.md).
-
-### Pilot results
-
-| Metric | Value |
-|---|---|
-| **Number of testers** | <!-- TODO: fill after pilot --> |
-| **Roles tested** | <!-- TODO: fill after pilot --> |
-| **Top findings** | <!-- TODO: fill after pilot --> |
-| **Changes made** | <!-- TODO: fill after pilot --> |
+### Pilot
+The pilot tooling (invite code, rate limiting, in-app feedback widget, persistent storage) is built and documented in [docs/pilot-guide.md](docs/pilot-guide.md). So far only 2 people have tried the app, informally and without a structured test, so there are no usage statistics or user-feedback results to report. A larger supervised pilot is planned as future work.
 
 ---
 
