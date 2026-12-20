@@ -3,15 +3,25 @@
 Rescue surplus festive-season food for night shelters while it is still hot and safe.
 
 ![AWS SAM](https://img.shields.io/badge/AWS%20SAM-1.175-FF9900?logo=amazonaws&logoColor=white)
-![AWS Lambda](https://img.shields.io/badge/AWS%20Lambda-nodejs20.x%20(local)-FF9900?logo=awslambda&logoColor=white)
-![DynamoDB Local](https://img.shields.io/badge/DynamoDB-Local%20Docker-4053D6?logo=amazondynamodb&logoColor=white)
+![AWS Lambda](https://img.shields.io/badge/AWS%20Lambda-nodejs20.x-FF9900?logo=awslambda&logoColor=white)
+![DynamoDB](https://img.shields.io/badge/Amazon%20DynamoDB-ap--south--1-4053D6?logo=amazondynamodb&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-Offline%20Shell-1B4332)
-![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20(393%20keys)-C97A2B)
+![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20(394%20keys)-C97A2B)
 ![Tests](https://img.shields.io/badge/tests-52%20passed%20(12%20files)-2D6A4F)
 
-**Live demo:** Local-only today (see [Quick start](#quick-start-windows-powershell)) &nbsp;|&nbsp; **Docs:** [API](docs/api.md) · [Schema](docs/database-schema.md) · [AWS Migration](docs/aws-migration.md) · [QA Report](docs/qa-report.md) &nbsp;|&nbsp; **Pilot:** [Pilot Guide](docs/pilot-guide.md)
+**Live demo:** [https://winterwaste.amplify.app](https://winterwaste.amplify.app) &nbsp;|&nbsp; **Docs:** [API](docs/api.md) · [Schema](docs/database-schema.md) · [AWS Migration](docs/aws-migration.md) · [QA Report](docs/qa-report.md) &nbsp;|&nbsp; **Pilot:** [Pilot Guide](docs/pilot-guide.md)
+
+---
+
+## Live demo
+
+Try it: [https://winterwaste.amplify.app](https://winterwaste.amplify.app)
+
+- **What you can do:** Register as a donor, NGO, or volunteer (or sign in with a seeded demo account), and walk a hot-meal donation through atomic claim, 4-digit pickup handoff code, delivery, and confirmation.
+- **Access & sample data:** Registration on the live site requires a pilot invite code, and demo accounts are available — judges get the invite code and demo password in the submission notes. Sample data only; please do not enter real personal information.
+- **Availability:** The live demo runs on an AWS Free Plan account that ends automatically after about 6 months, so it may go offline after that, while the code and [Quick start](#quick-start-windows-powershell) always work.
 
 ---
 
@@ -98,21 +108,22 @@ flowchart LR
 
 ### Where AWS fits
 
-Status legend: **Running locally** · **In SAM template (not deployed)** · **Deployed** · **Roadmap**
+Status legend: **Deployed** (`winterwaste-prod` in `ap-south-1` + Amplify) · **Running locally** · **Roadmap**
 
 | Service | What it does here | Status |
 |---|---|---|
-| **AWS SAM CLI** | Validates `template.yaml`, bundles 5 TypeScript Lambdas via `esbuild`, and runs HTTP API + Lambda containers locally. | Running locally |
-| **AWS Lambda** | 5 grouped `nodejs20.x` handlers (`authFn`, `donationsFn`, `claimsFn`, `statsNotifFn`, `expiryFn`) executed in Docker by SAM CLI. | Running locally + In SAM template (not deployed) |
-| **API Gateway HTTP API** | `AWS::Serverless::HttpApi` routes `/api/*` with CORS and least-privilege IAM policies per function. | In SAM template (not deployed) |
-| **Amazon DynamoDB** | Single-table design (`WinterWasteTable`) with `GSI1`, `GSI2`, `TransactWriteItems`, conditional writes, and `ttl`. | Running locally (Docker `amazon/dynamodb-local`) + In SAM template (not deployed) |
-| **Amazon EventBridge** | `Schedule: rate(5 minutes)` rule for `ExpiryFunction`; invoked manually locally via `npm run expire`. | In SAM template (not deployed) |
-| **Amazon CloudWatch** | Standard Lambda `console` logs captured locally in SAM CLI output. | Roadmap (on AWS deploy) |
-| **Amazon Cognito** | Replace `LocalJwtProvider` (`AuthProvider` interface) with User Pools + HTTP API JWT authorizer. | Roadmap |
-| **Amazon S3** | Replace `DONATION#<id>/IMAGE` (`StorageAdapter` interface) with S3 presigned POST uploads. | Roadmap |
-| **Amazon SNS / SES** | Fan out in-app DynamoDB notifications to SMS/email alerts. | Roadmap |
-| **Amazon Bedrock** | Optional LLM Q&A backend behind the rule-based Winter Guide. | Roadmap |
-| **AWS Amplify** | Host the static React + Vite PWA frontend with HTTPS. | Roadmap |
+| **AWS SAM CLI** | Validates `template.yaml`, bundles 5 TypeScript Lambdas via `esbuild`, and runs HTTP API + Lambda containers locally (also used to deploy `winterwaste-prod`). | Running locally |
+| **AWS Lambda** | 5 grouped `nodejs20.x` handlers (`authFn`, `donationsFn`, `claimsFn`, `statsNotifFn`, `expiryFn`). | Deployed (also runs locally via SAM CLI) |
+| **API Gateway HTTP API** | `AWS::Serverless::HttpApi` routes `/api/*` with CORS and throttling. | Deployed |
+| **Amazon DynamoDB** | Single-table design (`WinterWasteTable`) with `GSI1`, `GSI2`, `TransactWriteItems`, conditional writes, and `ttl`. | Deployed (also runs locally via Docker `amazon/dynamodb-local`) |
+| **Amazon EventBridge** | `Schedule: rate(5 minutes)` rule (`ExpiryFunctionExpirySchedule`) for `ExpiryFunction`; invoked manually locally via `npm run expire`. | Deployed |
+| **Amazon CloudWatch Logs** | Lambda execution logs for all 5 functions in `winterwaste-prod`. | Deployed |
+| **AWS Amplify Hosting** | Hosts the static React + Vite PWA frontend with HTTPS at `winterwaste.amplify.app`. | Deployed |
+| **AWS IAM & CloudFormation (via SAM)** | Least-privilege IAM roles per Lambda function and stack `winterwaste-prod` in `ap-south-1`. | Deployed |
+| **Amazon Cognito** | Replace `LocalJwtProvider` (`AuthProvider` interface) with User Pools + HTTP API JWT authorizer. | Roadmap (app-level JWT today) |
+| **Amazon S3** | Replace `DONATION#<id>/IMAGE` (`StorageAdapter` interface) with S3 presigned POST uploads. | Roadmap (stored in DynamoDB today) |
+| **Amazon SNS / SES** | Fan out in-app DynamoDB notifications to SMS/email alerts. | Roadmap (in-app today) |
+| **Amazon Bedrock** | Optional LLM Q&A backend behind the rule-based Winter Guide. | Roadmap (rule-based today) |
 
 ---
 
@@ -146,6 +157,8 @@ Status legend: **Running locally** · **In SAM template (not deployed)** · **De
 
 ## Quick start (Windows PowerShell)
 
+Prefer not to install anything? Use the [live demo](https://winterwaste.amplify.app) above.
+
 **Prerequisites:** Node.js 20+, Git, Docker Desktop (running), AWS SAM CLI (`1.175+`).
 
 Terminal 1 (starts DynamoDB Local, creates table, seeds demo data, runs `sam build`, starts SAM Local API on `:3000`):
@@ -165,6 +178,8 @@ npm run dev
 
 Open **http://localhost:5173**. Seeded local demo credentials are written to [docs/demo-accounts.md](docs/demo-accounts.md) when `npm run seed` runs.
 
+**Teardown (cloud stack):** Run `sam delete --stack-name winterwaste-prod --region ap-south-1` and delete the Amplify app in the AWS Console.
+
 ---
 
 ## Testing and quality
@@ -172,7 +187,7 @@ Open **http://localhost:5173**. Seeded local demo credentials are written to [do
 | Check | Command | Latest verified result |
 |---|---|---|
 | **Unit tests** | `npm test` | **52 passed** across **12 test files** (claim race, state machine, safety window, urgency, matching, pagination, i18n parity, handoff code, Winter Guide journey & state, collect error mapping, rate limiting) |
-| **i18n parity** | `npm run i18n:check` | **PASSED — 393 keys** match between [en.json](frontend/src/locales/en.json) and [hi.json](frontend/src/locales/hi.json) |
+| **i18n parity** | `npm run i18n:check` | **PASSED — 394 keys** match between [en.json](frontend/src/locales/en.json) and [hi.json](frontend/src/locales/hi.json) |
 | **SAM template** | `sam validate --region ap-south-1` | **Valid SAM Template** |
 | **End-to-end smoke** | `npm run smoke` | **17 checks passed** in [scripts/smoke.ts](scripts/smoke.ts) (against live `sam local start-api`) |
 | **Adversarial QA** | `npx tsx scripts/qa/run-qa.ts` | **68 / 68 passed** — see [docs/qa-report.md](docs/qa-report.md) |
@@ -186,7 +201,7 @@ The pilot tooling (invite code, rate limiting, in-app feedback widget, persisten
 
 ## Honest limitations and roadmap
 
-- **Local-only today:** Everything executes on your machine (`sam local start-api` + `amazon/dynamodb-local`); nothing is deployed to AWS cloud yet.
+- **Cloud deployment scope:** The API (`winterwaste-prod` in `ap-south-1`) and Amplify frontend run on an AWS Free Plan account that ends automatically after about 6 months, while local execution via `sam local start-api` + `amazon/dynamodb-local` remains supported.
 - **Auth, images, notifications, and assistant:** Auth uses app-level HS256 JWTs (`LocalJwtProvider`), not Cognito; photos are compressed to ≤150 KB JPEGs stored in DynamoDB (`DONATION#<id>/IMAGE`), not S3; notifications are in-app DynamoDB items, not SNS/SES; and the Winter Guide is a deterministic rule-based assistant, not an LLM.
 - **DynamoDB Local persistence:** Default startup uses `-inMemory` (restarting the container wipes data); use `.\scripts\start-local.ps1 -Persist` to keep data in a Docker volume.
 - **Cloud migration path:** See [docs/aws-migration.md](docs/aws-migration.md) for swapping in Cognito, S3 presigned POST, SNS/SES, Amplify, and optional Amazon Bedrock.
@@ -209,7 +224,7 @@ WinterWaste/
 │   ├── pages/                 # Landing, Login, Register, Donor, Ngo, Volunteer, Impact, Notifications, AdminFeedback
 │   ├── components/            # DonationCard, WinterGuide, FeedbackModal, OfflineBanner, InstallAppButton, ...
 │   ├── guide/                 # Deterministic journeys, guideState, 25-entry EN/HI FAQs
-│   └── locales/               # en.json & hi.json (393 keys each)
+│   └── locales/               # en.json & hi.json (394 keys each)
 ├── scripts/                   # start-local.ps1, create-table.ts, seed.ts, smoke.ts, export-pilot.ts, qa/
 └── docs/                      # api.md, database-schema.md, aws-migration.md, pilot-guide.md, qa-report.md, demo-script.md
 ```
