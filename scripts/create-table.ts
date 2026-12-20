@@ -5,18 +5,23 @@ import {
   ResourceNotFoundException,
 } from '@aws-sdk/client-dynamodb';
 
+const IS_REMOTE = process.argv.includes('--remote');
 const ENDPOINT = process.env.DYNAMODB_ENDPOINT || 'http://localhost:8000';
 const TABLE_NAME = process.env.TABLE_NAME || 'WinterWasteTable';
 const REGION = process.env.APP_AWS_REGION || 'ap-south-1';
 
-const client = new DynamoDBClient({
-  region: REGION,
-  endpoint: ENDPOINT,
-  credentials: {
-    accessKeyId: 'local',
-    secretAccessKey: 'local',
-  },
-});
+const client = new DynamoDBClient(
+  IS_REMOTE
+    ? { region: REGION }
+    : {
+        region: REGION,
+        endpoint: ENDPOINT,
+        credentials: {
+          accessKeyId: 'local',
+          secretAccessKey: 'local',
+        },
+      }
+);
 
 async function main() {
   try {
@@ -66,7 +71,7 @@ async function main() {
     })
   );
 
-  console.log(`Created table "${TABLE_NAME}" with GSI1 and GSI2 at ${ENDPOINT}.`);
+  console.log(`Created table "${TABLE_NAME}" with GSI1 and GSI2 (${IS_REMOTE ? `AWS ${REGION}` : ENDPOINT}).`);
 }
 
 main().catch((err) => {

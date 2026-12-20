@@ -20,8 +20,18 @@ Parameters:
     Default: ap-south-1
   PilotInviteCode:
     Type: String
+    NoEcho: true
     Default: ''
     Description: Optional invite code required for registration during pilot tests
+  DemoPassword:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: Optional demo password wired into Lambda env (never logged)
+  FrontendOrigin:
+    Type: String
+    Default: '*'
+    Description: Allowed CORS origin for HTTP API (set to Amplify URL in prod)
 
 Globals:
   Function:
@@ -37,6 +47,7 @@ Globals:
         JWT_SECRET: !Ref JwtSecret
         APP_AWS_REGION: !Ref AppAwsRegion
         PILOT_INVITE_CODE: !Ref PilotInviteCode
+        DEMO_PASSWORD: !Ref DemoPassword
 
 Resources:
   WinterWasteTable:
@@ -86,9 +97,12 @@ Resources:
   WinterWasteHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
       CorsConfiguration:
         AllowOrigins:
-          - '*'
+          - !Ref FrontendOrigin
         AllowHeaders:
           - Content-Type
           - Authorization

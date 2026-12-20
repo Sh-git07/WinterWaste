@@ -12,8 +12,11 @@ export { formatLockCountdown, type ApiErrorBody, type CollectErrorInfo };
 export const TOKEN_KEY = 'winterwaste_token';
 export const SESSION_EXPIRED_EVENT = 'winterwaste:session-expired';
 
+const rawApiUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+const apiBaseUrl = rawApiUrl ? `${rawApiUrl.replace(/\/+$/, '')}/api` : '/api';
+
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: apiBaseUrl,
   headers: {
     'Content-Type': 'application/json',
   },

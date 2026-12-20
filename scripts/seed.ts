@@ -1,25 +1,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline/promises';
+import { stdin as input, stdout as output } from 'node:process';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { LocalJwtProvider } from '../backend/src/lib/auth';
 import { findLocalityById } from '../backend/src/domain/localities';
 import type { DietaryTag, DonorSource, FoodType, StorageMethod } from '../backend/src/domain/types';
 
+const IS_REMOTE = process.argv.includes('--remote');
 const ENDPOINT = process.env.DYNAMODB_ENDPOINT || 'http://localhost:8000';
 const TABLE_NAME = process.env.TABLE_NAME || 'WinterWasteTable';
 const REGION = process.env.APP_AWS_REGION || 'ap-south-1';
-const IS_REMOTE =
-  process.argv.includes('--remote') ||
-  process.env.SEED_MODE === 'remote' ||
-  (!ENDPOINT.includes('localhost') && !ENDPOINT.includes('127.0.0.1'));
 
 const ddb = DynamoDBDocumentClient.from(
-  new DynamoDBClient({
-    region: REGION,
-    endpoint: ENDPOINT,
-    credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
-  }),
+  new DynamoDBClient(
+    IS_REMOTE
+      ? { region: REGION }
+      : {
+          region: REGION,
+          endpoint: ENDPOINT,
+          credentials: { accessKeyId: 'local', secretAccessKey: 'local' },
+        }
+  ),
   { marshallOptions: { removeUndefinedValues: true } }
 );
 
@@ -564,6 +567,26 @@ function writeDemoAccountsDoc() {
 }
 
 async function main() {
+  if (IS_REMOTE) {
+    const envPass = process.env.DEMO_PASSWORD;
+    if (!envPass || envPass === 'WinterDemo#2026' || envPass.length < 8) {
+      console.error('Refusing remote seed: set a non-default DEMO_PASSWORD (min 8 chars) in your environment.');
+      process.exit(1);
+    }
+    const rl = readline.createInterface({ input, output });
+    try {
+      const answer = await rl.question(
+        `REMOTE SEED WARNING: This will write demo users & donations to AWS DynamoDB table "${TABLE_NAME}" in ${REGION}.\nType "SEED REMOTE" to confirm: `
+      );
+      if (answer.trim() !== 'SEED REMOTE') {
+        console.log('Aborted remote seed.');
+        process.exit(1);
+      }
+    } finally {
+      rl.close();
+    }
+  }
+
   const now = new Date();
   const nowIso = now.toISOString();
   await upsertSeedUsers(nowIso);

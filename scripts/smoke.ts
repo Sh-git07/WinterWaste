@@ -1,4 +1,6 @@
-const BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3000';
+const rawBase = process.env.API_BASE || process.env.API_BASE_URL || 'http://127.0.0.1:3000';
+const BASE_URL = rawBase.replace(/\/+$/, '');
+const INVITE_CODE = process.env.PILOT_INVITE_CODE?.trim();
 
 interface ApiResult<T = Record<string, unknown>> {
   status: number;
@@ -44,6 +46,7 @@ async function main() {
     password: pass,
     role: 'donor',
     localityId: 'knp-civil-lines',
+    ...(INVITE_CODE ? { inviteCode: INVITE_CODE } : {}),
   });
   assertStep('Register donor', donorReg.status === 201, `status=${donorReg.status}`);
 
@@ -56,6 +59,7 @@ async function main() {
     nightShelter: true,
     capacityPerDay: 200,
     dietPrefs: ['veg'],
+    ...(INVITE_CODE ? { inviteCode: INVITE_CODE } : {}),
   });
   assertStep('Register NGO #1', ngo1Reg.status === 201, `status=${ngo1Reg.status}`);
 
@@ -68,6 +72,7 @@ async function main() {
     nightShelter: false,
     capacityPerDay: 150,
     dietPrefs: ['veg'],
+    ...(INVITE_CODE ? { inviteCode: INVITE_CODE } : {}),
   });
   assertStep('Register NGO #2', ngo2Reg.status === 201, `status=${ngo2Reg.status}`);
 
@@ -77,6 +82,7 @@ async function main() {
     password: pass,
     role: 'volunteer',
     localityId: 'knp-kakadeo',
+    ...(INVITE_CODE ? { inviteCode: INVITE_CODE } : {}),
   });
   assertStep('Register volunteer', volReg.status === 201, `status=${volReg.status}`);
 
